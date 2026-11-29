@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { candidateTargets, currentPlatform, resolveBinary } from '../../src/server/binary.ts';
-import { binaryName } from '../../src/server/targets.ts';
+import { binaryName, variantId } from '../../src/server/targets.ts';
 
 const ROOT = fileURLToPath(new URL('../../../..', import.meta.url));
 
@@ -15,6 +15,35 @@ export function findBinary(): string | undefined {
   if (process.env.CPA_BINARY) return process.env.CPA_BINARY;
   try {
     return resolveBinary().path;
+  } catch {
+    // Fall back to local builds.
+  }
+  for (const target of candidateTargets(currentPlatform())) {
+    const path = join(ROOT, 'dist-bin', target.id, binaryName(target));
+    if (existsSync(path)) return path;
+  }
+  return undefined;
+}
+
+/** A lite build (scripts/build-binary.ts --variant lite): `CPA_LITE_BINARY`, else dist-bin/lite-<target>/. */
+export function findLiteBinary(): string | undefined {
+  if (process.env.CPA_LITE_BINARY) return process.env.CPA_LITE_BINARY;
+  for (const target of candidateTargets(currentPlatform())) {
+    const path = join(ROOT, 'dist-bin', variantId(target, 'lite'), binaryName(target));
+    if (existsSync(path)) return path;
+  }
+  return undefined;
+}
+
+/**
+ * A full build to compare a lite one against: `CPA_FULL_BINARY`, else an
+ * installed full platform package, else dist-bin/<target>/. Never `CPA_BINARY`,
+ * which may point at the lite build under test.
+ */
+export function findFullBinary(): string | undefined {
+  if (process.env.CPA_FULL_BINARY) return process.env.CPA_FULL_BINARY;
+  try {
+    return resolveBinary({ variant: 'full' }).path;
   } catch {
     // Fall back to local builds.
   }

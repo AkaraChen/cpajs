@@ -15,6 +15,8 @@ interface MatrixEntry {
   qemu: boolean;
   /** Install clang + lld for the FreeBSD CGO cross build. */
   freebsdSysroot: boolean;
+  /** Also build, verify and upload the lite variant (dist-bin/lite-<target>). */
+  lite: boolean;
 }
 
 function runner(t: Target): string {
@@ -32,6 +34,7 @@ export function matrix(): { include: MatrixEntry[] } {
       smoke: t.verification !== 'cross-compiled',
       qemu: t.verification === 'emulated',
       freebsdSysroot: t.goos === 'freebsd' && t.build === 'plugin',
+      lite: t.lite === true,
     })),
   };
 }

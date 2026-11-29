@@ -40,9 +40,10 @@ export { candidateTargets, currentPlatform, detectLibc, resolveBinary } from './
 export type { HostPlatform, Libc, ResolvedBinary } from './binary.ts';
 export { CpaBinaryError, CpaStartError } from './errors.ts';
 export type { CpaBinaryErrorCode, CpaStartErrorCode } from './errors.ts';
-export { TARGETS, NPM_SCOPE, UNSUPPORTED_PLATFORMS, binaryName, packageName } from './targets.ts';
+export { TARGETS, LITE_TARGETS, NPM_SCOPE, UNSUPPORTED_PLATFORMS, binaryName, packageName, variantId, variantPackageName } from './targets.ts';
+export { DEFAULT_VARIANT } from './variant.ts';
 export { CPA_PANEL, CPA_RELEASE } from './cpa-version.ts';
-export type { Target, TargetBuild, TargetVerification } from './targets.ts';
+export type { BinaryVariant, Target, TargetBuild, TargetVerification } from './targets.ts';
 export type * from './types.ts';
 export type { CpaWarning, CpaWarningCode, SuppressWarnings } from './warnings.ts';
 export type { CpaConfig } from '../client/types/config.ts';
@@ -317,13 +318,20 @@ export async function startServer(options: StartServerOptions = {}): Promise<Cpa
   const command = (options as { [internalCommand]?: InternalCommand })[internalCommand];
   const binary =
     command === undefined
-      ? resolveBinary(options.binaryPath === undefined ? {} : { binaryPath: options.binaryPath })
+      ? resolveBinary({
+          ...(options.binaryPath === undefined ? {} : { binaryPath: options.binaryPath }),
+          ...(options.variant === undefined ? {} : { variant: options.variant }),
+        })
       : { path: command.path };
   // What actually gets spawned: CPA wrapped in cpa-launcher when available, so CPA
   // cannot outlive this process (see binary.ts and the launcher/ sources).
   const program = command?.path ?? binary.path;
   const launcher =
-    options.launcher === false ? undefined : command !== undefined ? command.launcher : resolveLauncher(binary.path);
+    options.launcher === false
+      ? undefined
+      : command !== undefined
+        ? command.launcher
+        : resolveLauncher(binary.path, undefined, options.variant);
   const spawnPath = launcher?.path ?? program;
   const supervised = launcher?.mode === 'supervise';
   const prefixArgs = [

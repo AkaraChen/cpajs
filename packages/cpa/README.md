@@ -207,6 +207,7 @@ await server.stop();
 
   `args` is only for flags that plugins register. One-shot commands (`-*-login`, `-discover`, `-tui`, …) and flags that have a typed option are rejected.
 - `binaryPath` overrides the bundled binary.
+- `variant: 'lite'` runs the installed lite platform package instead of the full one (see [Lite build](#lite-build)).
 
 ## Manage a server
 
@@ -288,6 +289,39 @@ The management key and model API keys are different things. Model requests go to
 import OpenAI from 'openai';
 const openai = new OpenAI({ baseURL: server.baseUrl, apiKey: 'sk-my-model-key' });
 ```
+
+## Lite build
+
+`@cpajs/cpa-lite` is this package with the lite CLIProxyAPI build: the same code and API, published under another
+name, whose optional dependencies are the `@cpajs/lite-<target>` platform packages. Import from
+`@cpajs/cpa-lite/server`, `@cpajs/cpa-lite/client` and `@cpajs/cpa-lite/binary`.
+
+```sh
+npm install @cpajs/cpa-lite
+```
+
+The lite binary is the same CLIProxyAPI release, about 44% smaller (linux-x64: 43.4 MB instead of 78.1 MB). It
+does not include:
+
+| Removed | Using it anyway |
+| --- | --- |
+| Terminal UI (`-tui`) and clipboard | `-tui` exits with `the terminal UI (-tui) is not available in the lite build`. cpajs rejects `-tui` in `args` in both builds. |
+| mDNS discovery | `discover` / `-discover` exit with `mDNS discovery is not available in the lite build`; `discovery.enabled: true` logs that as a warning and the server keeps serving HTTP. |
+| Codex live WebRTC media relay | With `oauth.providers.codex.live-media-relay.enabled`, `POST /v1/realtime/calls` answers 503 with the lite error. Disabled (the default), Codex live calls work as in the full build. |
+| Postgres, object storage (S3) and git token stores | `PGSTORE_DSN`, `OBJECTSTORE_ENDPOINT` or `GITSTORE_GIT_URL` in CPA's environment makes it exit at startup with the lite error. |
+| cl100k_base, p50k and r50k tokenizer vocabularies | Token counts (`/v1/messages/count_tokens` and the other count routes) use o200k_base for every model: identical for models upstream counts with o200k_base, different for `gpt-4`, `gpt-3.5*` and Codex model names matching no known prefix (including `gpt-6.x`), which upstream counts with cl100k_base. |
+
+Everything else, including Redis / Home mode, plugins (on the `plugin` targets), kv.db and uTLS, is the same.
+Lite packages exist for `linux-x64-gnu`, `linux-arm64-gnu`, `linux-x64-musl`, `linux-arm64-musl`, `darwin-x64`,
+`darwin-arm64`, `win32-x64` and `win32-arm64`; elsewhere `resolveBinary` fails with `unsupported-platform`.
+
+`@cpajs/cpa` can also run a lite binary: add `@cpajs/lite-<target>` to your dependencies and pass
+`variant: 'lite'` to `startServer()` (or `resolveBinary()`). The full platform package is still installed through
+`@cpajs/cpa`'s optional dependencies, so this saves nothing on disk unless you install with `--omit=optional`.
+`DEFAULT_VARIANT` tells which variant a package uses by default (`'full'` here, `'lite'` in `@cpajs/cpa-lite`).
+
+For bundling, `@cpajs/cpa-lite/binary` works like `@cpajs/cpa/binary` below; its table also lists the lite
+packages (`LITE_PACKAGES`, `resolveLitePackage`).
 
 ## Bundling and deploying
 

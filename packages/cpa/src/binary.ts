@@ -6,5 +6,5 @@
  * The table itself is generated into binary-packages.cjs; see
  * scripts/generate-binary-table.ts and src/server/binary.ts.
  */
-export { PLATFORM_PACKAGES, resolvePlatformPackage } from './binary-packages.cjs';
-export type { PlatformTargetId } from './binary-packages.cjs';
+export { LITE_PACKAGES, PLATFORM_PACKAGES, resolveLitePackage, resolvePlatformPackage } from './binary-packages.cjs';
+export type { LiteTargetId, PlatformTargetId } from './binary-packages.cjs';

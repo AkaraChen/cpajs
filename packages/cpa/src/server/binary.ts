@@ -1,8 +1,9 @@
 import { accessSync, chmodSync, constants, existsSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { resolvePlatformPackage } from '../binary.ts';
+import { resolveLitePackage, resolvePlatformPackage } from '../binary.ts';
 import { CpaBinaryError } from './errors.ts';
-import { LAUNCHER_NAME, TARGETS, UNSUPPORTED_PLATFORMS, binaryName, packageName, type Target } from './targets.ts';
+import { LAUNCHER_NAME, LITE_TARGETS, TARGETS, UNSUPPORTED_PLATFORMS, binaryName, variantPackageName, type BinaryVariant, type Target } from './targets.ts';
+import { DEFAULT_VARIANT } from './variant.ts';
 
 export type Libc = 'glibc' | 'musl';
 
@@ -18,6 +19,12 @@ export interface ResolvedBinary {
   /** The platform package the binary came from, or undefined for `binaryPath` overrides. */
   packageName?: string;
   target?: Target;
+  /** The variant of that platform package; undefined for `binaryPath` overrides. */
+  variant?: BinaryVariant;
+}
+
+function resolvePackage(target: Target, variant: BinaryVariant): string | undefined {
+  return variant === 'lite' ? resolveLitePackage(target.id) : resolvePlatformPackage(target.id);
 }
 
 /** Detects the C library of the running Linux system. */
@@ -82,17 +89,31 @@ function ensureExecutable(path: string, source: string): void {
  * Locates the CLIProxyAPI executable.
  *
  * `binaryPath` overrides the lookup. Otherwise the platform package installed
- * through the main package's optionalDependencies is used.
+ * through the main package's optionalDependencies is used: `@cpajs/<target>`
+ * for the `full` variant (the default in @cpajs/cpa), `@cpajs/lite-<target>`
+ * for `lite` (the default in @cpajs/cpa-lite).
  */
-export function resolveBinary(options: { binaryPath?: string; platform?: HostPlatform } = {}): ResolvedBinary {
+export function resolveBinary(options: { binaryPath?: string; platform?: HostPlatform; variant?: BinaryVariant } = {}): ResolvedBinary {
   if (options.binaryPath) {
     ensureExecutable(options.binaryPath, 'binaryPath option');
     return { path: options.binaryPath };
   }
 
+  const variant = options.variant ?? DEFAULT_VARIANT;
+  if (variant !== 'full' && variant !== 'lite') {
+    throw new CpaBinaryError('unsupported-platform', `Unknown binary variant ${String(variant)}; expected 'full' or 'lite'.`);
+  }
   const host = options.platform ?? currentPlatform();
-  const candidates = candidateTargets(host);
   const hostLabel = `${host.os}-${host.cpu}${host.libc ? ` (${host.libc})` : ''}`;
+  const all = candidateTargets(host);
+  const candidates = variant === 'lite' ? all.filter((t) => t.lite === true) : all;
+  if (variant === 'lite' && candidates.length === 0 && all.length > 0) {
+    throw new CpaBinaryError(
+      'unsupported-platform',
+      `No lite CLIProxyAPI build for ${hostLabel}. Lite packages exist for: ${LITE_TARGETS.map((t) => t.id).join(', ')}. ` +
+        `Use variant 'full' (@cpajs/cpa) or pass binaryPath.`,
+    );
+  }
   if (candidates.length === 0) {
     const supported = TARGETS.map((t) => t.id).join(', ');
     const reason = UNSUPPORTED_PLATFORMS[`${host.os}-${host.cpu}`] ?? UNSUPPORTED_PLATFORMS[`${host.os}-*`];
@@ -104,15 +125,30 @@ export function resolveBinary(options: { binaryPath?: string; platform?: HostPla
   }
 
   for (const target of candidates) {
-    const manifest = resolvePlatformPackage(target.id);
+    const manifest = resolvePackage(target, variant);
     if (manifest === undefined) continue;
-    const name = packageName(target);
+    const name = variantPackageName(target, variant);
     const path = join(dirname(manifest), 'bin', binaryName(target));
     ensureExecutable(path, name);
-    return { path, packageName: name, target };
+    return { path, packageName: name, target, variant };
   }
 
-  const expected = candidates.map(packageName).join(' or ');
+  const expected = candidates.map((t) => variantPackageName(t, variant)).join(' or ');
+  if (variant === 'lite') {
+    throw new CpaBinaryError(
+      'package-not-installed',
+      `The lite CLIProxyAPI binary package for ${hostLabel} is not installed (expected ${expected}). ` +
+        'Install @cpajs/cpa-lite, which depends on it, or add it to your dependencies; or pass binaryPath.',
+    );
+  }
+  const otherVariant = candidates.find((t) => t.lite === true && resolveLitePackage(t.id) !== undefined);
+  if (otherVariant !== undefined) {
+    throw new CpaBinaryError(
+      'package-not-installed',
+      `The CLIProxyAPI binary package for ${hostLabel} is not installed (expected ${expected}), ` +
+        `but the lite build ${variantPackageName(otherVariant, 'lite')} is. Pass variant: 'lite' to use it.`,
+    );
+  }
   throw new CpaBinaryError(
     'package-not-installed',
     `The CLIProxyAPI binary package for ${hostLabel} is not installed (expected ${expected}). ` +
@@ -151,12 +187,16 @@ function isExecutable(path: string): boolean {
  * child processes in a job object that is closed (and its processes killed)
  * when this process exits.
  */
-export function resolveLauncher(cpaPath: string, platform: HostPlatform = currentPlatform()): ResolvedLauncher | undefined {
+export function resolveLauncher(
+  cpaPath: string,
+  platform: HostPlatform = currentPlatform(),
+  variant: BinaryVariant = DEFAULT_VARIANT,
+): ResolvedLauncher | undefined {
   if (platform.os === 'win32') return undefined;
   const mode: LauncherMode = platform.os === 'linux' ? 'exec' : 'supervise';
   const candidates = [join(dirname(cpaPath), LAUNCHER_NAME)];
   for (const target of candidateTargets(platform)) {
-    const manifest = resolvePlatformPackage(target.id);
+    const manifest = resolvePackage(target, variant);
     if (manifest !== undefined) candidates.push(join(dirname(manifest), 'bin', LAUNCHER_NAME));
   }
   const path = candidates.find(isExecutable);

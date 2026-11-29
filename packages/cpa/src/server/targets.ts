@@ -12,6 +12,17 @@ export type TargetBuild =
   /** CGO disabled, statically linked, no dynamic library plugins (upstream "no-plugin"). */
   | 'portable';
 
+/**
+ * Which CLIProxyAPI build a platform package carries.
+ *
+ * - `full`: the upstream feature set (`@cpajs/<target>`).
+ * - `lite`: the same CLIProxyAPI release without the terminal UI, mDNS
+ *   discovery, the Codex live WebRTC media relay and the Postgres / object
+ *   storage / git token stores, and with only the o200k_base tokenizer
+ *   vocabulary (`@cpajs/lite-<target>`). About 44% smaller; see lite/README.md.
+ */
+export type BinaryVariant = 'full' | 'lite';
+
 /** The strongest verification CI performs for a target. */
 export type TargetVerification =
   /** Started natively on a matching runner and smoke-tested over HTTP. */
@@ -38,16 +49,18 @@ export interface Target {
   readonly verification: TargetVerification;
   /** Human-readable caveats shown in docs and errors. */
   readonly notes?: string;
+  /** Also published as a lite build, `@cpajs/lite-<id>`. */
+  readonly lite?: boolean;
 }
 
 export const NPM_SCOPE = '@cpajs';
 
 export const TARGETS: readonly Target[] = [
-  { id: 'darwin-x64', os: 'darwin', cpu: 'x64', goos: 'darwin', goarch: 'amd64', build: 'plugin', verification: 'native' },
-  { id: 'darwin-arm64', os: 'darwin', cpu: 'arm64', goos: 'darwin', goarch: 'arm64', build: 'plugin', verification: 'native' },
+  { id: 'darwin-x64', os: 'darwin', cpu: 'x64', goos: 'darwin', goarch: 'amd64', build: 'plugin', verification: 'native', lite: true },
+  { id: 'darwin-arm64', os: 'darwin', cpu: 'arm64', goos: 'darwin', goarch: 'arm64', build: 'plugin', verification: 'native', lite: true },
 
-  { id: 'win32-x64', os: 'win32', cpu: 'x64', goos: 'windows', goarch: 'amd64', build: 'plugin', verification: 'native' },
-  { id: 'win32-arm64', os: 'win32', cpu: 'arm64', goos: 'windows', goarch: 'arm64', build: 'plugin', verification: 'native' },
+  { id: 'win32-x64', os: 'win32', cpu: 'x64', goos: 'windows', goarch: 'amd64', build: 'plugin', verification: 'native', lite: true },
+  { id: 'win32-arm64', os: 'win32', cpu: 'arm64', goos: 'windows', goarch: 'arm64', build: 'plugin', verification: 'native', lite: true },
   {
     id: 'win32-ia32',
     os: 'win32',
@@ -59,10 +72,10 @@ export const TARGETS: readonly Target[] = [
     notes: 'Not built upstream. Smoke-tested under WOW64 on an x64 runner.',
   },
 
-  { id: 'linux-x64-gnu', os: 'linux', cpu: 'x64', libc: 'glibc', goos: 'linux', goarch: 'amd64', build: 'plugin', verification: 'native', notes: 'Requires glibc 2.17 or newer.' },
-  { id: 'linux-arm64-gnu', os: 'linux', cpu: 'arm64', libc: 'glibc', goos: 'linux', goarch: 'arm64', build: 'plugin', verification: 'native', notes: 'Requires glibc 2.17 or newer.' },
-  { id: 'linux-x64-musl', os: 'linux', cpu: 'x64', libc: 'musl', goos: 'linux', goarch: 'amd64', build: 'portable', verification: 'native' },
-  { id: 'linux-arm64-musl', os: 'linux', cpu: 'arm64', libc: 'musl', goos: 'linux', goarch: 'arm64', build: 'portable', verification: 'native' },
+  { id: 'linux-x64-gnu', os: 'linux', cpu: 'x64', libc: 'glibc', goos: 'linux', goarch: 'amd64', build: 'plugin', verification: 'native', notes: 'Requires glibc 2.17 or newer.', lite: true },
+  { id: 'linux-arm64-gnu', os: 'linux', cpu: 'arm64', libc: 'glibc', goos: 'linux', goarch: 'arm64', build: 'plugin', verification: 'native', notes: 'Requires glibc 2.17 or newer.', lite: true },
+  { id: 'linux-x64-musl', os: 'linux', cpu: 'x64', libc: 'musl', goos: 'linux', goarch: 'amd64', build: 'portable', verification: 'native', lite: true },
+  { id: 'linux-arm64-musl', os: 'linux', cpu: 'arm64', libc: 'musl', goos: 'linux', goarch: 'arm64', build: 'portable', verification: 'native', lite: true },
   {
     id: 'linux-arm',
     os: 'linux',
@@ -124,8 +137,25 @@ export const UNSUPPORTED_PLATFORMS: Readonly<Record<string, string>> = {
   'cygwin-*': 'Use the win32 packages.',
 };
 
+/** Targets that also get a lite platform package. */
+export const LITE_TARGETS: readonly Target[] = TARGETS.filter((t) => t.lite === true);
+
+/**
+ * Package suffix and build directory name: the target id, prefixed with
+ * `lite-` for the lite variant (`linux-x64-musl`, `lite-linux-x64-musl`).
+ */
+export function variantId(target: Pick<Target, 'id'>, variant: BinaryVariant): string {
+  return variant === 'lite' ? `lite-${target.id}` : target.id;
+}
+
+/** The full platform package, `@cpajs/<id>`. */
 export function packageName(target: Target): string {
   return `${NPM_SCOPE}/${target.id}`;
+}
+
+/** The platform package of a variant: `@cpajs/<id>` or `@cpajs/lite-<id>`. */
+export function variantPackageName(target: Pick<Target, 'id'>, variant: BinaryVariant): string {
+  return `${NPM_SCOPE}/${variantId(target, variant)}`;
 }
 
 export function binaryName(target: Pick<Target, 'os'>): string {

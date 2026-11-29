@@ -27,4 +27,19 @@ export declare const PLATFORM_PACKAGES: {
 
 export type PlatformTargetId = keyof typeof PLATFORM_PACKAGES;
 
+export declare const LITE_PACKAGES: {
+  readonly 'darwin-x64': '@cpajs/lite-darwin-x64';
+  readonly 'darwin-arm64': '@cpajs/lite-darwin-arm64';
+  readonly 'win32-x64': '@cpajs/lite-win32-x64';
+  readonly 'win32-arm64': '@cpajs/lite-win32-arm64';
+  readonly 'linux-x64-gnu': '@cpajs/lite-linux-x64-gnu';
+  readonly 'linux-arm64-gnu': '@cpajs/lite-linux-arm64-gnu';
+  readonly 'linux-x64-musl': '@cpajs/lite-linux-x64-musl';
+  readonly 'linux-arm64-musl': '@cpajs/lite-linux-arm64-musl';
+};
+
+export type LiteTargetId = keyof typeof LITE_PACKAGES;
+
 export declare function resolvePlatformPackage(id: string): string | undefined;
+
+export declare function resolveLitePackage(id: string): string | undefined;

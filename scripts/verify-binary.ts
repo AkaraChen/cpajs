@@ -3,10 +3,14 @@
  *
  *   node scripts/verify-binary.ts --target linux-x64-gnu[,..] [--dir dist-bin] [--smoke]
  *   node scripts/verify-binary.ts --all [--dir dist-bin]
+ *   node scripts/verify-binary.ts --variant lite --target <id> [--smoke]   # dist-bin/lite-<id>/
  *
  * Static checks: checksum matches BUILD-INFO.json, executable format and CPU
  * match the target, portable Linux builds have no dynamic interpreter, and
  * glibc builds need at most GLIBC_2.17.
+ *
+ * Lite builds are also checked with scripts/lite.ts: `go version -m` must not
+ * list a removed module (needs Go on PATH).
  *
  * --smoke starts the binary through startServer() (natively, or under QEMU
  * when binfmt_misc is registered) and checks /healthz, the management API and
@@ -18,8 +22,9 @@ import { join } from 'node:path';
 import { createClient } from '../packages/cpa/src/client/index.ts';
 import { CPA_RELEASE } from '../packages/cpa/src/server/cpa-version.ts';
 import { startServer } from '../packages/cpa/src/server/index.ts';
-import { LAUNCHER_NAME, binaryName, hasLauncher, type Target } from '../packages/cpa/src/server/targets.ts';
+import { LAUNCHER_NAME, binaryName, hasLauncher, variantId, type BinaryVariant, type Target } from '../packages/cpa/src/server/targets.ts';
 import { DEFAULT_BIN_DIR, args, fail, log, selectTargets, sha256File, type BuildInfo } from './lib.ts';
+import { checkLiteBinary } from './lite.ts';
 
 const GLIBC_BASELINE = [2, 17];
 
@@ -123,7 +128,7 @@ async function staticChecks(target: Target, binary: string): Promise<string[]> {
   return problems;
 }
 
-async function smoke(target: Target, binary: string): Promise<void> {
+async function smoke(target: Target, binary: string, label = target.id): Promise<void> {
   const managementKey = 'smoke-management-key';
   const modelKey = 'smoke-model-key';
   const server = await startServer({
@@ -143,25 +148,35 @@ async function smoke(target: Target, binary: string): Promise<void> {
     if (data.server?.port !== server.port) throw new Error('config round trip did not return the bound port');
     const models = await fetch(`${server.baseUrl}/models`, { headers: { Authorization: `Bearer ${modelKey}` } });
     if (models.status !== 200) throw new Error(`GET /v1/models returned ${models.status}`);
-    log(`${target.id}: smoke test passed on ${server.origin} (version ${info.version}, plugins ${String(info.supportPlugin)})`);
+    log(`${label}: smoke test passed on ${server.origin} (version ${info.version}, plugins ${String(info.supportPlugin)})`);
   } finally {
     const exit = await server.stop();
-    log(`${target.id}: stopped with ${JSON.stringify(exit)}`);
+    log(`${label}: stopped with ${JSON.stringify(exit)}`);
   }
 }
 
 if (import.meta.main) {
-  const values = args({ target: { type: 'string' }, all: { type: 'boolean' }, dir: { type: 'string' }, smoke: { type: 'boolean' } });
+  const values = args({
+    target: { type: 'string' },
+    all: { type: 'boolean' },
+    dir: { type: 'string' },
+    smoke: { type: 'boolean' },
+    variant: { type: 'string' },
+  });
+  const variant = (values.variant ?? 'full') as BinaryVariant;
+  if (variant !== 'full' && variant !== 'lite') fail(`--variant must be full or lite, got ${values.variant}`);
   const dir = values.dir ?? DEFAULT_BIN_DIR;
   let failed = false;
-  for (const target of selectTargets(values)) {
-    const binary = join(dir, target.id, binaryName(target));
-    const info = JSON.parse(await readFile(join(dir, target.id, 'BUILD-INFO.json'), 'utf8')) as BuildInfo;
+  const selected = selectTargets(values).filter((t) => variant === 'full' || !values.all || t.lite);
+  for (const target of selected) {
+    const id = variantId(target, variant);
+    const binary = join(dir, id, binaryName(target));
+    const info = JSON.parse(await readFile(join(dir, id, 'BUILD-INFO.json'), 'utf8')) as BuildInfo;
     const problems = await staticChecks(target, binary);
     const sha = await sha256File(binary);
     if (sha !== info.sha256) problems.push(`sha256 ${sha} does not match BUILD-INFO.json ${info.sha256}`);
     if (hasLauncher(target)) {
-      const launcherPath = join(dir, target.id, LAUNCHER_NAME);
+      const launcherPath = join(dir, id, LAUNCHER_NAME);
       if (!info.launcher || !existsSync(launcherPath)) {
         problems.push(`${LAUNCHER_NAME} is missing`);
       } else {
@@ -172,13 +187,15 @@ if (import.meta.main) {
       }
     }
     if (info.target !== target.id || info.cpa.commit !== CPA_RELEASE.commit) problems.push('BUILD-INFO.json does not match this target/release');
+    if ((info.variant ?? 'full') !== variant) problems.push(`BUILD-INFO.json is for the ${info.variant ?? 'full'} variant, expected ${variant}`);
     if (problems.length) {
       failed = true;
-      console.error(`FAIL ${target.id}:\n  - ${problems.join('\n  - ')}`);
+      console.error(`FAIL ${id}:\n  - ${problems.join('\n  - ')}`);
       continue;
     }
-    log(`${target.id}: static checks passed`);
-    if (values.smoke) await smoke(target, binary);
+    if (variant === 'lite') await checkLiteBinary(binary);
+    log(`${id}: static checks passed`);
+    if (values.smoke) await smoke(target, binary, id);
   }
   if (failed) fail('verification failed');
 }

@@ -19,6 +19,11 @@ export const WORKSPACE_PACKAGES = [
   { name: '@cpajs/cpa', dir: CPA_DIR },
   { name: '@cpajs/codex-auth', dir: join(ROOT, 'packages', 'codex-auth') },
 ] as const;
+/**
+ * The lite entry package. It is not a workspace package: scripts/pack.ts
+ * derives it from the @cpajs/cpa tarball (see there), at the same version.
+ */
+export const LITE_ENTRY_PACKAGE = '@cpajs/cpa-lite';
 export const CACHE_DIR = join(ROOT, '.cache');
 export const DEFAULT_SOURCE_DIR = join(CACHE_DIR, 'cpa-src', CPA_RELEASE.tag);
 export const DEFAULT_BIN_DIR = join(ROOT, 'dist-bin');
@@ -106,4 +111,8 @@ export interface BuildInfo {
   verification: Target['verification'];
   /** cpa-launcher built from launcher/ (absent on Windows targets). */
   launcher?: { file: string; sha256: string; size: number };
+  /** Present only on lite builds (full builds omit it). */
+  variant?: 'lite';
+  /** What the lite build removes and how (lite builds only). */
+  lite?: { removed: string[]; overlay: string; tokenizer: string };
 }

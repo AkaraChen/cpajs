@@ -41,6 +41,7 @@
         "packages/**",
         "scripts/**",
         "docs/**",
+        "lite/**",
         ".github/**",
         "*.json",
         "*.md",

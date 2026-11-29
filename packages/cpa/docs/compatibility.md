@@ -29,7 +29,10 @@ Use `client.server.info()` to check which version a server runs.
    the error text.
 4. Run `node scripts/build-binary.ts --all-portable`, `pnpm panel:fetch`, the unit tests, and `pnpm test:e2e`
    against a fresh build.
-5. Bump the `@cpajs/cpa` version. Platform packages always share the main package version.
+5. Run `node scripts/lite.ts`. It fails if a file the [lite build](#lite-build) replaces changed upstream; follow
+   [lite/README.md](../../../lite/README.md) to update the stubs and pins, then run `pnpm test:e2e` with
+   `CPA_BINARY` and `CPA_LITE_BINARY` pointing at a fresh lite build and `CPA_FULL_BINARY` at the full one.
+6. Bump the `@cpajs/cpa` version. Platform packages always share the main package version.
 
 ## Versioning policy
 
@@ -124,6 +127,58 @@ Errors from `resolveBinary` have a `code`:
 - `missing`: the binary file is missing.
 - `not-executable`: the file is not executable. An executable bit removed by the package manager is restored once
   before this error is thrown.
+
+## Lite build
+
+`@cpajs/cpa-lite` and the `@cpajs/lite-<target>` platform packages carry a lite build of the same pinned
+CLIProxyAPI release: some upstream files are replaced with stubs at build time (Go `-overlay`, see
+[lite/README.md](../../../lite/README.md)). `@cpajs/cpa-lite` is the same code as `@cpajs/cpa` with
+`DEFAULT_VARIANT = 'lite'` and the lite packages as its optional dependencies; with `@cpajs/cpa`, install a lite
+platform package yourself and pass `variant: 'lite'`.
+
+### What the lite build lacks
+
+| Feature | Upstream entry points | In the lite build |
+| --- | --- | --- |
+| Terminal UI and clipboard | `-tui`, `-tui -standalone` | Exits 1: `TUI error: the terminal UI (-tui) is not available in the lite build of CLIProxyAPI; use the full build`. With `-standalone`, the embedded server starts first, as upstream does. |
+| mDNS discovery | `discover`, `-discover`, `-discover-json`, `discovery.enabled` | The commands exit 1 with `mDNS discovery is not available in the lite build of CLIProxyAPI; use the full build` (`-discover-json` prints it as `error`). Advertising logs the same error as a warning; HTTP keeps working. |
+| Codex live WebRTC media relay | `oauth.providers.codex.live-media-relay.enabled` | Startup logs `failed to configure Codex Live media relay` with the lite error; `POST /v1/realtime/calls` answers 503 with it. With the relay off (the default) live calls are forwarded as in the full build. |
+| Postgres, object storage (S3) and git token stores | `PGSTORE_*`, `OBJECTSTORE_*`, `GITSTORE_*` | `PGSTORE_DSN`, `OBJECTSTORE_ENDPOINT` or `GITSTORE_GIT_URL` makes CPA exit 1 at startup: `remote token stores (PGSTORE_*, OBJECTSTORE_*, GITSTORE_*) are not available in the lite build of CLIProxyAPI; use the full build`. |
+| cl100k_base, p50k_base, p50k_edit, r50k_base vocabularies | token counting | Every encoding is o200k_base (stored compressed, decoded on the first count). See below. |
+
+Everything else is the full build: providers, routing, credentials and OAuth, the management API and control
+panel, Redis / Home mode, plugins on the `plugin` targets, kv.db and uTLS. `X-CPA-VERSION` reports the same
+version. `BUILD-INFO.json` in a lite package has `"variant": "lite"` and lists what was removed.
+
+**Token counts.** Models upstream counts with o200k_base (gpt-5\*, gpt-4o, gpt-4.1, o1/o3/o4, Claude, xAI, Meta and
+unknown models of OpenAI-compatible providers) get identical counts. Models upstream maps to cl100k_base are
+counted with o200k_base in the lite build, so their counts differ: `gpt-4`, `gpt-3.5*`, and Codex model names that
+match none of upstream's prefixes, which includes `gpt-6.x`. CI compares the counts of both builds on every pull
+request (`tests/e2e/lite.test.ts`).
+
+### Lite packages and sizes
+
+| Package | Build | Verification |
+| --- | --- | --- |
+| `@cpajs/lite-darwin-x64` | plugin | native |
+| `@cpajs/lite-darwin-arm64` | plugin | native |
+| `@cpajs/lite-win32-x64` | plugin | native |
+| `@cpajs/lite-win32-arm64` | plugin | native |
+| `@cpajs/lite-linux-x64-gnu` | plugin | native |
+| `@cpajs/lite-linux-arm64-gnu` | plugin | native |
+| `@cpajs/lite-linux-x64-musl` | portable | native |
+| `@cpajs/lite-linux-arm64-musl` | portable | native |
+
+These are the targets with native CI runners, where the release workflow builds, smoke-tests and install-tests
+the lite build next to the full one. The emulated and cross-compiled targets have no lite package; there
+`resolveBinary({ variant: 'lite' })` fails with `unsupported-platform`.
+
+Measured on linux-x64 (CLIProxyAPI v8.0.77, Go 1.26.10):
+
+| Target | Full | Lite | gzip -9 full | gzip -9 lite |
+| --- | --- | --- | --- | --- |
+| `linux-x64-musl` (portable) | 78,094,498 | 43,425,954 (−44.4%) | 26,072,735 | 16,754,329 (−35.7%) |
+| `linux-x64-gnu` (plugin) | 78,461,480 | 43,794,792 (−44.2%) | 26,217,051 | 16,898,634 (−35.5%) |
 
 ## Reproducibility
 
