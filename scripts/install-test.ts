@@ -4,25 +4,27 @@
  * that CPA starts without any configuration.
  *
  *   node scripts/install-test.ts --tarballs dist-npm/tarballs --pm npm|pnpm|bun [--runtime node|bun] [--expect <target>] [--typecheck]
+ *   node scripts/install-test.ts --package @cpajs/cpa-lite ...   # the lite entry: only lite platform packages may be installed
  */
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { candidateTargets, currentPlatform } from '../packages/cpa/src/server/binary.ts';
-import { TARGETS, packageName } from '../packages/cpa/src/server/targets.ts';
-import { DEFAULT_NPM_DIR, args, fail, log, run } from './lib.ts';
+import { LITE_TARGETS, TARGETS, variantPackageName, type BinaryVariant } from '../packages/cpa/src/server/targets.ts';
+import { DEFAULT_NPM_DIR, LITE_ENTRY_PACKAGE, args, fail, log, run } from './lib.ts';
 import { startLocalRegistry } from './local-registry.ts';
 
-const CHECK_SCRIPT = `
+const checkScript = (pkg: string) => `
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
-import { CPA_PANEL, TARGETS, packageName, resolveBinary, startServer } from '@cpajs/cpa/server';
-import { createClient } from '@cpajs/cpa/client';
+import { CPA_PANEL, TARGETS, LITE_TARGETS, packageName, variantPackageName, resolveBinary, startServer } from '${pkg}/server';
+import { createClient } from '${pkg}/client';
 
-const require = createRequire(import.meta.resolve('@cpajs/cpa/server'));
-const installed = TARGETS.map(packageName).filter((name) => {
+const require = createRequire(import.meta.resolve('${pkg}/server'));
+const names = [...TARGETS.map((t) => packageName(t)), ...LITE_TARGETS.map((t) => variantPackageName(t, 'lite'))];
+const installed = names.filter((name) => {
   try { require.resolve(name + '/package.json'); return true; } catch { return false; }
 });
 const binary = resolveBinary();
@@ -76,15 +78,18 @@ if (import.meta.main) {
     expect: { type: 'string' },
     typecheck: { type: 'boolean' },
     keep: { type: 'boolean' },
+    package: { type: 'string' },
   });
+  const pkg = values.package ?? '@cpajs/cpa';
+  if (pkg !== '@cpajs/cpa' && pkg !== LITE_ENTRY_PACKAGE) fail(`--package must be @cpajs/cpa or ${LITE_ENTRY_PACKAGE}, got ${pkg}`);
+  const variant: BinaryVariant = pkg === LITE_ENTRY_PACKAGE ? 'lite' : 'full';
   const pm = values.pm ?? 'npm';
   const runtime = values.runtime ?? 'node';
-  const expected = values.expect ?? candidateTargets(currentPlatform())[0]?.id;
+  const expected = values.expect ?? candidateTargets(currentPlatform()).find((t) => variant === 'full' || t.lite)?.id;
   if (!expected) fail('No target for this platform; pass --expect.');
 
   const registry = await startLocalRegistry(values.tarballs ?? join(DEFAULT_NPM_DIR, 'tarballs'));
-  const mainManifest = registry.packages.includes('@cpajs/cpa');
-  if (!mainManifest) fail('No @cpajs/cpa tarball found.');
+  if (!registry.packages.includes(pkg)) fail(`No ${pkg} tarball found.`);
   log(`local registry ${registry.url} serving ${registry.packages.length} packages`);
 
   const dir = await mkdtemp(join(tmpdir(), 'cpajs-install-'));
@@ -103,17 +108,17 @@ if (import.meta.main) {
     const extra = values.typecheck ? ['typescript@^7', '@types/node@^24'] : [];
     const shell = process.platform === 'win32';
     const install: Record<string, [string, string[]]> = {
-      npm: ['npm', ['install', '--no-audit', '--no-fund', '@cpajs/cpa', ...extra]],
-      pnpm: ['pnpm', ['add', '--store-dir', join(dir, '.pnpm-store'), '@cpajs/cpa', ...extra]],
-      bun: ['bun', ['add', '@cpajs/cpa', ...extra]],
-      yarn: ['yarn', ['add', '@cpajs/cpa', ...extra]],
+      npm: ['npm', ['install', '--no-audit', '--no-fund', pkg, ...extra]],
+      pnpm: ['pnpm', ['add', '--store-dir', join(dir, '.pnpm-store'), pkg, ...extra]],
+      bun: ['bun', ['add', pkg, ...extra]],
+      yarn: ['yarn', ['add', pkg, ...extra]],
     };
     const command = install[pm];
     if (!command) fail(`Unknown package manager ${pm}`);
     log(`installing with ${pm}`);
     await run(command[0], command[1], { cwd: dir, env, shell });
 
-    await writeFile(join(dir, 'check.mjs'), CHECK_SCRIPT);
+    await writeFile(join(dir, 'check.mjs'), checkScript(pkg));
     const output = await run(runtime, ['check.mjs'], { cwd: dir, env, capture: true });
     const result = JSON.parse(output.trim().split('\n').at(-1)!) as {
       installed: string[];
@@ -125,17 +130,22 @@ if (import.meta.main) {
     log(`resolved ${result.resolved}, CPA ${result.version}, plugins ${String(result.supportPlugin)}`);
 
     const expectedTarget = TARGETS.find((t) => t.id === expected)!;
+    if (variant === 'lite' && !expectedTarget.lite) fail(`${expected} has no lite package`);
+    const expectedName = variantPackageName(expectedTarget, variant);
     const problems: string[] = [];
-    if (result.resolved !== packageName(expectedTarget)) problems.push(`resolved ${result.resolved}, expected ${packageName(expectedTarget)}`);
+    if (result.resolved !== expectedName) problems.push(`resolved ${result.resolved}, expected ${expectedName}`);
+    const variantTargets = variant === 'lite' ? LITE_TARGETS : TARGETS;
     for (const name of result.installed) {
-      const t = TARGETS.find((x) => packageName(x) === name)!;
-      if (t.os !== expectedTarget.os || t.cpu !== expectedTarget.cpu) problems.push(`installed foreign package ${name}`);
+      const t = variantTargets.find((x) => variantPackageName(x, variant) === name);
+      // @cpajs/cpa must not pull in lite packages, nor @cpajs/cpa-lite full ones.
+      if (t === undefined) problems.push(`installed ${name}, which ${pkg} does not depend on`);
+      else if (t.os !== expectedTarget.os || t.cpu !== expectedTarget.cpu) problems.push(`installed foreign package ${name}`);
       else if (t !== expectedTarget) log(`warning: ${pm} also installed ${name} (ignores the libc field); it is unused`);
     }
     if (result.supportPlugin !== (expectedTarget.build === 'plugin')) problems.push(`supportPlugin ${String(result.supportPlugin)} does not match ${expectedTarget.build}`);
 
     if (values.typecheck) {
-      await writeFile(join(dir, 'check.ts'), TYPECHECK_SOURCE);
+      await writeFile(join(dir, 'check.ts'), TYPECHECK_SOURCE.replaceAll("'@cpajs/cpa", `'${pkg}`));
       await writeFile(
         join(dir, 'tsconfig.json'),
         JSON.stringify({ compilerOptions: { module: 'nodenext', target: 'es2023', strict: true, noEmit: true, types: ['node'], skipLibCheck: false }, files: ['check.ts'] }),

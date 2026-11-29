@@ -31,3 +31,17 @@ once by hand before the workflow can publish it.
 
 `@cpajs/codex-auth` was bootstrapped this way at `0.1.0-rc.6`; its first release through the workflow is the
 next shared version.
+
+## The lite packages
+
+`@cpajs/cpa-lite` and the eight `@cpajs/lite-<target>` platform packages are published by `release.yml` in a
+separate, last step: lite platform packages, a wait until they resolve (`wait-for-packages.ts --lite`), then
+`@cpajs/cpa-lite`. A failure there leaves the full release published. They have to be bootstrapped like any new
+package before the first release that includes them:
+
+1. Build and pack them (`release.yml` on a pull request uploads the `tarballs` artifact), then publish a bootstrap
+   version below the current one by hand: unpack each tarball, `npm pkg set version=<lower version>`, `npm pack`,
+   `npm publish <tarball> --access public --tag rc`. For `@cpajs/cpa-lite`, also set its `optionalDependencies` to
+   the bootstrap version, or drop them.
+2. Approve the staged publishes (`npm stage list` / `npm stage approve`).
+3. Run `node scripts/trust-publishers.ts --only <names>`; it knows the lite package names.

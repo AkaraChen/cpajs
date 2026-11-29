@@ -67,6 +67,29 @@ const resolvers = {
   'netbsd-x64': () => require.resolve('@cpajs/netbsd-x64/package.json'),
 };
 
+/** Lite platform packages (the lite CLIProxyAPI build) by target id. */
+const LITE_PACKAGES = {
+  'darwin-x64': '@cpajs/lite-darwin-x64',
+  'darwin-arm64': '@cpajs/lite-darwin-arm64',
+  'win32-x64': '@cpajs/lite-win32-x64',
+  'win32-arm64': '@cpajs/lite-win32-arm64',
+  'linux-x64-gnu': '@cpajs/lite-linux-x64-gnu',
+  'linux-arm64-gnu': '@cpajs/lite-linux-arm64-gnu',
+  'linux-x64-musl': '@cpajs/lite-linux-x64-musl',
+  'linux-arm64-musl': '@cpajs/lite-linux-arm64-musl',
+};
+
+const liteResolvers = {
+  'darwin-x64': () => require.resolve('@cpajs/lite-darwin-x64/package.json'),
+  'darwin-arm64': () => require.resolve('@cpajs/lite-darwin-arm64/package.json'),
+  'win32-x64': () => require.resolve('@cpajs/lite-win32-x64/package.json'),
+  'win32-arm64': () => require.resolve('@cpajs/lite-win32-arm64/package.json'),
+  'linux-x64-gnu': () => require.resolve('@cpajs/lite-linux-x64-gnu/package.json'),
+  'linux-arm64-gnu': () => require.resolve('@cpajs/lite-linux-arm64-gnu/package.json'),
+  'linux-x64-musl': () => require.resolve('@cpajs/lite-linux-x64-musl/package.json'),
+  'linux-arm64-musl': () => require.resolve('@cpajs/lite-linux-arm64-musl/package.json'),
+};
+
 /**
  * Resolves an installed platform package's package.json, or returns undefined
  * when the package is not installed for this platform.
@@ -81,4 +104,15 @@ function resolvePlatformPackage(id) {
   }
 }
 
-module.exports = { PLATFORM_PACKAGES, resolvePlatformPackage };
+/** Like resolvePlatformPackage, for the lite platform package of a target. */
+function resolveLitePackage(id) {
+  const resolve = liteResolvers[id];
+  if (resolve === undefined) return undefined;
+  try {
+    return resolve();
+  } catch {
+    return undefined;
+  }
+}
+
+module.exports = { PLATFORM_PACKAGES, LITE_PACKAGES, resolvePlatformPackage, resolveLitePackage };

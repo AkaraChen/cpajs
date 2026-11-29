@@ -1,8 +1,9 @@
 name: release
 
-# Builds CLIProxyAPI for every target in packages/cpa/src/server/targets.ts, verifies the
-# binaries, assembles and packs the npm packages, installs them through a
-# local registry on each platform, and publishes on version tags.
+# Builds CLIProxyAPI for every target in packages/cpa/src/server/targets.ts (and the
+# lite variant for the targets marked `lite`), verifies the binaries, assembles and
+# packs the npm packages, installs them through a local registry on each platform,
+# and publishes on version tags.
 on:
   push:
     tags: ['v*']
@@ -11,6 +12,7 @@ on:
       - packages/cpa/src/server/targets.ts
       - packages/cpa/src/server/cpa-version.ts
       - scripts/**
+      - lite/**
       - .github/workflows/release.yml
   workflow_dispatch:
 
@@ -77,6 +79,19 @@ jobs:
           name: bin-${{ matrix.target }}
           path: dist-bin/${{ matrix.target }}
           if-no-files-found: error
+      # The lite variant (scripts/lite.ts) from the same source on the same runner.
+      - name: Build lite variant
+        if: matrix.lite
+        run: node scripts/build-binary.ts --variant lite --target ${{ matrix.target }}
+      - name: Verify lite variant
+        if: matrix.lite
+        run: node scripts/verify-binary.ts --variant lite --target ${{ matrix.target }} ${{ matrix.smoke && '--smoke' || '' }}
+      - uses: actions/upload-artifact@v4
+        if: matrix.lite
+        with:
+          name: bin-lite-${{ matrix.target }}
+          path: dist-bin/lite-${{ matrix.target }}
+          if-no-files-found: error
 
   pack:
     needs: build
@@ -128,6 +143,12 @@ jobs:
           - { name: windows-x64 npm, runner: windows-latest, pm: npm, runtime: node, expect: win32-x64 }
           - { name: windows-x64 bun, runner: windows-latest, pm: bun, runtime: bun, expect: win32-x64 }
           - { name: windows-arm64 npm, runner: windows-11-arm, pm: npm, runtime: node, expect: win32-arm64 }
+          # @cpajs/cpa-lite must install only the lite platform package.
+          - { name: linux-x64 npm lite + typecheck, runner: ubuntu-latest, pm: npm, runtime: node, expect: linux-x64-gnu, package: '@cpajs/cpa-lite', typecheck: true }
+          - { name: linux-x64 bun lite, runner: ubuntu-latest, pm: bun, runtime: bun, expect: linux-x64-gnu, package: '@cpajs/cpa-lite' }
+          - { name: alpine x64 npm lite, runner: ubuntu-latest, docker: 'node:24-alpine', pm: npm, runtime: node, expect: linux-x64-musl, package: '@cpajs/cpa-lite' }
+          - { name: macos-arm64 npm lite, runner: macos-15, pm: npm, runtime: node, expect: darwin-arm64, package: '@cpajs/cpa-lite' }
+          - { name: windows-x64 npm lite, runner: windows-latest, pm: npm, runtime: node, expect: win32-x64, package: '@cpajs/cpa-lite' }
     defaults:
       run:
         shell: bash
@@ -147,11 +168,11 @@ jobs:
           path: dist-npm/tarballs
       - name: Install test
         if: ${{ !matrix.docker }}
-        run: node scripts/install-test.ts --pm ${{ matrix.pm }} --runtime ${{ matrix.runtime }} --expect ${{ matrix.expect }} ${{ matrix.typecheck && '--typecheck' || '' }}
+        run: node scripts/install-test.ts --pm ${{ matrix.pm }} --runtime ${{ matrix.runtime }} --expect ${{ matrix.expect }} ${{ matrix.typecheck && '--typecheck' || '' }} ${{ matrix.package && format('--package {0}', matrix.package) || '' }}
       # JavaScript actions cannot run inside Alpine containers, so musl is tested with docker run.
       - name: Install test (${{ matrix.docker }})
         if: ${{ matrix.docker }}
-        run: docker run --rm -v "$PWD:/repo:ro" -w /repo ${{ matrix.docker }} node scripts/install-test.ts --pm ${{ matrix.pm }} --expect ${{ matrix.expect }}
+        run: docker run --rm -v "$PWD:/repo:ro" -w /repo ${{ matrix.docker }} node scripts/install-test.ts --pm ${{ matrix.pm }} --expect ${{ matrix.expect }} ${{ matrix.package && format('--package {0}', matrix.package) || '' }}
 
   # The full CI suite (typecheck, lint, unit tests on every OS and Node version,
   # Bun, real-CPA e2e) on the exact tagged commit; publish cannot run without it.
@@ -190,6 +211,7 @@ jobs:
             *) tag=latest ;;
           esac
           echo "dist-tag: $tag"
+          echo "DIST_TAG=$tag" >> "$GITHUB_ENV"
           # The ./ prefix matters: npm reads "tarballs/x.tgz" as a GitHub "user/repo" shorthand.
           main="./tarballs/cpajs-cpa-$version.tgz"
           # The other published workspace packages (scripts/lib.ts WORKSPACE_PACKAGES), e.g. @cpajs/codex-auth.
@@ -203,7 +225,11 @@ jobs:
             fi
           }
           for tgz in ./tarballs/*.tgz; do
-            case " $main $others " in *" $tgz "*) ;; *) publish "$tgz" ;; esac
+            case "$tgz" in
+              # The lite packages publish in their own step below.
+              ./tarballs/cpajs-lite-*|./tarballs/cpajs-cpa-lite-*) ;;
+              *) case " $main $others " in *" $tgz "*) ;; *) publish "$tgz" ;; esac ;;
+            esac
           done
           # Registry metadata is CDN-cached: a platform package can 404 for a while after
           # its publish. Do not publish the main package until every dependency resolves.
@@ -219,3 +245,20 @@ jobs:
           prerelease=""
           case "$GITHUB_REF_NAME" in *-*) prerelease="--prerelease" ;; esac
           gh release create "$GITHUB_REF_NAME" tarballs/*.tgz tarballs/SHA256SUMS --title "$GITHUB_REF_NAME" --generate-notes $prerelease
+      # Last, so a lite failure (for example a lite package not yet bootstrapped for
+      # trusted publishing, see docs/releasing.md) cannot hold back the full release.
+      - name: Publish the lite platform packages, then @cpajs/cpa-lite
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          publish() {
+            name="$(tar -xOzf "$1" package/package.json | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).name')"
+            if npm view "$name@$version" version >/dev/null 2>&1; then
+              echo "$name@$version is already published, skipping"
+            else
+              npm publish "$1" --access public --tag "$DIST_TAG"
+            fi
+          }
+          for tgz in ./tarballs/cpajs-lite-*.tgz; do publish "$tgz"; done
+          node scripts/wait-for-packages.ts --version "$version" --lite
+          publish "./tarballs/cpajs-cpa-lite-$version.tgz"

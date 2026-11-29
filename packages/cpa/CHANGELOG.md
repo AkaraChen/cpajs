@@ -4,6 +4,19 @@ All notable changes to `@cpajs/cpa`. The bundled CLIProxyAPI version is listed p
 (`@cpajs/<target>`) always share the main package version. Upgrading from an alpha? See
 [docs/migration.md](docs/migration.md).
 
+## Unreleased
+
+### Added
+
+- **Lite build.** `@cpajs/cpa-lite` (same API as `@cpajs/cpa`) and the `@cpajs/lite-<target>` platform packages
+  ship a CLIProxyAPI v8.0.77 build about 44% smaller, without the terminal UI, mDNS discovery, the Codex live
+  WebRTC media relay and the Postgres / object storage / git token stores, and with only the o200k_base tokenizer
+  vocabulary. Lite packages exist for linux x64/arm64 (glibc and musl), macOS x64/arm64 and Windows x64/arm64.
+  See "Lite build" in the README and in [docs/compatibility.md](docs/compatibility.md#lite-build).
+- `startServer({ variant })` and `resolveBinary({ variant })` pick the `full` or `lite` platform package;
+  `DEFAULT_VARIANT`, `LITE_TARGETS`, `variantId`, `variantPackageName` and the `BinaryVariant` type are exported
+  from `/server`, and `LITE_PACKAGES` / `resolveLitePackage` from `/binary`. `ResolvedBinary` gains `variant`.
+
 ## 0.1.0-rc.9
 
 Bundled CLIProxyAPI: v8.0.77 (was v8.0.43). Control panel: v1.28.1 (was v1.26.7). Go toolchain unchanged (1.26.10).

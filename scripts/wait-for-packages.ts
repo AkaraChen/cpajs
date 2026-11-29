@@ -12,6 +12,7 @@
  * needs two consecutive successful polls before it counts as resolved.
  *
  *   node scripts/wait-for-packages.ts --version 0.1.0-rc.5
+ *   node scripts/wait-for-packages.ts --version 0.1.0-rc.5 --lite   # the @cpajs/lite-* packages, before @cpajs/cpa-lite
  *   node scripts/wait-for-packages.ts --version 0.0.0-does-not-exist --timeout 5 --interval 1
  *
  * Defaults: the version in package.json, a 10 minute timeout and a 10 second
@@ -20,7 +21,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { TARGETS, packageName } from '../packages/cpa/src/server/targets.ts';
+import { LITE_TARGETS, TARGETS, packageName, variantPackageName } from '../packages/cpa/src/server/targets.ts';
 import { CPA_DIR, args, fail, log } from './lib.ts';
 
 const REGISTRY = 'https://registry.npmjs.org';
@@ -98,13 +99,14 @@ if (import.meta.main) {
     version: { type: 'string' },
     timeout: { type: 'string' },
     interval: { type: 'string' },
+    lite: { type: 'boolean' },
   });
   const version = (values.version ?? (JSON.parse(await readFile(join(CPA_DIR, 'package.json'), 'utf8')) as { version: string }).version).trim();
   if (!version) fail('--version must not be empty');
   const timeoutMs = seconds(values.timeout, DEFAULT_TIMEOUT_SECONDS, 'timeout') * 1000;
   const intervalMs = seconds(values.interval, DEFAULT_INTERVAL_SECONDS, 'interval') * 1000;
 
-  const packages = TARGETS.map(packageName);
+  const packages = values.lite ? LITE_TARGETS.map((t) => variantPackageName(t, 'lite')) : TARGETS.map((t) => packageName(t));
   const resolved = new Set<string>();
   const confirmations = new Map<string, number>();
   const details = new Map<string, string>();

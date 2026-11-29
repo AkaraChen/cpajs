@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 import { generateBinaryTable } from '../../../../scripts/generate-binary-table.ts';
-import { PLATFORM_PACKAGES, resolvePlatformPackage } from '../../src/binary.ts';
+import { LITE_PACKAGES, PLATFORM_PACKAGES, resolveLitePackage, resolvePlatformPackage } from '../../src/binary.ts';
 import { candidateTargets, resolveBinary } from '../../src/server/binary.ts';
 import {
   configSecrets,
@@ -17,10 +17,10 @@ import {
   writeManagedConfig,
 } from '../../src/server/config.ts';
 import { buildArgs } from '../../src/server/args.ts';
-import { CpaBinaryError, CpaStartError, startServer } from '../../src/server/index.ts';
+import { CpaBinaryError, CpaStartError, DEFAULT_VARIANT, startServer } from '../../src/server/index.ts';
 import { connectHost, formatOrigin, isLoopbackHost } from '../../src/server/readiness.ts';
 import { createRedactor } from '../../src/server/redact.ts';
-import { TARGETS, packageName } from '../../src/server/targets.ts';
+import { LITE_TARGETS, TARGETS, packageName, variantPackageName } from '../../src/server/targets.ts';
 
 let dir: string;
 beforeEach(async () => {
@@ -75,6 +75,27 @@ describe('binary entry', () => {
 
   it('returns undefined for unknown or uninstalled packages', () => {
     expect(resolvePlatformPackage('not-a-target')).toBeUndefined();
+    expect(resolveLitePackage('not-a-target')).toBeUndefined();
+    expect(resolveLitePackage('linux-riscv64')).toBeUndefined();
+  });
+
+  it('lists the lite packages of the mainstream targets', () => {
+    expect(LITE_TARGETS.map((t) => t.id)).toEqual([
+      'darwin-x64',
+      'darwin-arm64',
+      'win32-x64',
+      'win32-arm64',
+      'linux-x64-gnu',
+      'linux-arm64-gnu',
+      'linux-x64-musl',
+      'linux-arm64-musl',
+    ]);
+    expect(Object.keys(LITE_PACKAGES)).toEqual(LITE_TARGETS.map((t) => t.id));
+    for (const target of LITE_TARGETS) {
+      expect(LITE_PACKAGES[target.id as keyof typeof LITE_PACKAGES]).toBe(`@cpajs/lite-${target.id}`);
+      expect(variantPackageName(target, 'lite')).toBe(`@cpajs/lite-${target.id}`);
+      expect(variantPackageName(target, 'full')).toBe(packageName(target));
+    }
   });
 });
 
@@ -99,6 +120,33 @@ describe('resolveBinary', () => {
     })() as CpaBinaryError;
     expect(missing.code).toBe('package-not-installed');
     expect(missing.message).toContain('@cpajs/freebsd-arm64');
+  });
+
+  it('looks up the lite packages for the lite variant', () => {
+    expect(DEFAULT_VARIANT).toBe('full');
+    const error = (fn: () => unknown) => {
+      try {
+        fn();
+      } catch (e) {
+        return e as CpaBinaryError;
+      }
+      throw new Error('expected an error');
+    };
+    const missing = error(() => resolveBinary({ platform: { os: 'linux', cpu: 'x64', libc: 'musl' }, variant: 'lite' }));
+    expect(missing.code).toBe('package-not-installed');
+    expect(missing.message).toContain('@cpajs/lite-linux-x64-musl');
+    expect(missing.message).toContain('@cpajs/cpa-lite');
+    // A glibc host tries the lite glibc build first, then the static musl one.
+    const gnu = error(() => resolveBinary({ platform: { os: 'linux', cpu: 'x64', libc: 'glibc' }, variant: 'lite' }));
+    expect(gnu.message).toContain('@cpajs/lite-linux-x64-gnu or @cpajs/lite-linux-x64-musl');
+    // No lite package for this target.
+    const none = error(() => resolveBinary({ platform: { os: 'linux', cpu: 'riscv64' }, variant: 'lite' }));
+    expect(none.code).toBe('unsupported-platform');
+    expect(none.message).toContain('No lite CLIProxyAPI build for linux-riscv64');
+    const bad = error(() => resolveBinary({ platform: { os: 'linux', cpu: 'x64' }, variant: 'tiny' as 'lite' }));
+    expect(bad.message).toContain("Unknown binary variant tiny");
+    // binaryPath wins over the variant.
+    expect(() => resolveBinary({ binaryPath: join(dir, 'nope'), variant: 'lite' })).toThrow(expect.objectContaining({ code: 'missing' }));
   });
 
   it('validates binaryPath', async () => {

@@ -72,13 +72,18 @@ jobs:
           test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
 
   e2e:
-    name: e2e against CPA (${{ matrix.target }})
+    name: e2e against CPA (${{ matrix.target }}${{ matrix.variant == 'lite' && ', lite' || '' }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         # musl is the portable build; gnu is the plugin-enabled build.
         target: [linux-x64-musl, linux-x64-gnu]
+        variant: [full]
+        # The lite build runs the whole suite plus tests/e2e/lite.test.ts, which
+        # compares its token counts with the full build of the same target.
+        include:
+          - { target: linux-x64-musl, variant: lite }
     steps:
       - uses: actions/checkout@v6
       - uses: pnpm/action-setup@v4
@@ -95,10 +100,16 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: node scripts/build-binary.ts --target ${{ matrix.target }}
       - run: node scripts/verify-binary.ts --target ${{ matrix.target }} --smoke
+      - if: matrix.variant == 'lite'
+        run: node scripts/build-binary.ts --variant lite --target ${{ matrix.target }}
+      - if: matrix.variant == 'lite'
+        run: node scripts/verify-binary.ts --variant lite --target ${{ matrix.target }} --smoke
       - run: pnpm panel:fetch
       - run: pnpm test:e2e
         env:
-          CPA_BINARY: ${{ github.workspace }}/dist-bin/${{ matrix.target }}/cli-proxy-api
+          CPA_BINARY: ${{ github.workspace }}/dist-bin/${{ matrix.variant == 'lite' && 'lite-' || '' }}${{ matrix.target }}/cli-proxy-api
+          CPA_FULL_BINARY: ${{ github.workspace }}/dist-bin/${{ matrix.target }}/cli-proxy-api
+          CPA_LITE_BINARY: ${{ matrix.variant == 'lite' && format('{0}/dist-bin/lite-{1}/cli-proxy-api', github.workspace, matrix.target) || '' }}
 
   e2e-windows:
     name: e2e against CPA (win32-x64)

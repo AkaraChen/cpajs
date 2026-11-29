@@ -1,6 +1,6 @@
 /**
  * Configures npm trusted publishing (GitHub Actions OIDC) for every published
- * workspace package (WORKSPACE_PACKAGES) and every platform package. Run it locally once the packages exist on the
+ * workspace package (WORKSPACE_PACKAGES), every platform package and the lite packages. Run it locally once the packages exist on the
  * registry (npm cannot trust unpublished packages):
  *
  *   node scripts/trust-publishers.ts [--dry-run] [--only <name>[,<name>...]]
@@ -21,8 +21,8 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { TARGETS, packageName } from '../packages/cpa/src/server/targets.ts';
-import { WORKSPACE_PACKAGES, args, fail, log, run } from './lib.ts';
+import { LITE_TARGETS, TARGETS, packageName, variantPackageName } from '../packages/cpa/src/server/targets.ts';
+import { LITE_ENTRY_PACKAGE, WORKSPACE_PACKAGES, args, fail, log, run } from './lib.ts';
 
 const REPOSITORY = 'AkaraChen/cpajs';
 const WORKFLOW = 'release.yml';
@@ -48,7 +48,13 @@ function npmTee(argv: string[], env: NodeJS.ProcessEnv, shell: boolean): Promise
 
 if (import.meta.main) {
   const values = args({ 'dry-run': { type: 'boolean' }, only: { type: 'string' } });
-  const all = [...TARGETS.map(packageName), ...WORKSPACE_PACKAGES.map((pkg) => pkg.name)];
+  const all = [
+    ...TARGETS.map((t) => packageName(t)),
+    ...WORKSPACE_PACKAGES.map((pkg) => pkg.name),
+    // The lite build: its platform packages and the entry that scripts/pack.ts derives from @cpajs/cpa.
+    ...LITE_TARGETS.map((t) => variantPackageName(t, 'lite')),
+    LITE_ENTRY_PACKAGE,
+  ];
   const only = values.only?.split(',').map((name) => name.trim()).filter(Boolean);
   const unknown = only?.filter((name) => !all.includes(name)) ?? [];
   if (unknown.length) fail(`not a released package: ${unknown.join(', ')}`);

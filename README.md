@@ -100,6 +100,8 @@ await client.oauth.waitForCompletion(login.state);
 | [`@cpajs/cpa`](packages/cpa) | Server lifecycle (`/server`), typed management client (`/client`), bundler entry (`/binary`). |
 | [`@cpajs/codex-auth`](packages/codex-auth) | Codex device flow, id_token parsing, and the auth file CPA reads. Zero runtime dependencies. |
 | `@cpajs/<os>-<arch>` | Prebuilt CPA binaries, installed automatically for your platform. See [docs/platform-packages.md](docs/platform-packages.md). |
+| `@cpajs/cpa-lite` | `@cpajs/cpa` with the [lite CPA build](#lite-build) instead of the full one. Same API. |
+| `@cpajs/lite-<os>-<arch>` | The lite binaries, installed automatically by `@cpajs/cpa-lite`. |
 
 All packages share one version and are released together. `latest` still points at an early alpha, so install
 with the `rc` tag for now.
@@ -116,6 +118,31 @@ with the `rc` tag for now.
 | OpenBSD / NetBSD | x64, arm64 / x64 |
 
 Build flavours and how each target is verified are listed in [compatibility.md](packages/cpa/docs/compatibility.md#platforms).
+
+## Lite build
+
+The full CPA binary is 78 MB on linux-x64. The lite build of the same release is 43 MB (44% smaller; 16.8 MB
+instead of 26.1 MB gzipped) and keeps the gateway, every provider, credential management, the management API,
+the control panel, Redis / Home mode, plugins and uTLS. It leaves out:
+
+- the terminal UI (`-tui`) and clipboard support;
+- mDNS discovery (`discover`, `-discover`, `discovery.enabled` advertising);
+- the Codex live WebRTC media relay (`codex.live-media-relay`);
+- the Postgres, object storage (S3) and git token stores (`PGSTORE_*`, `OBJECTSTORE_*`, `GITSTORE_*`);
+- the cl100k_base, p50k and r50k tokenizer vocabularies. Token counts use o200k_base for every model, so they are
+  identical to the full build except for models upstream counts with cl100k_base: `gpt-4`, `gpt-3.5*`, and Codex
+  model names that match no known prefix (including `gpt-6.x`).
+
+Using a removed feature fails with an error that says it is not available in the lite build. To use it:
+
+```sh
+npm install @cpajs/cpa-lite@rc     # instead of @cpajs/cpa; same API, imported from @cpajs/cpa-lite/server etc.
+```
+
+`@cpajs/cpa` can run a lite binary too: add the platform package (for example `@cpajs/lite-linux-x64-musl`) and
+pass `variant: 'lite'` to `startServer()`; that still installs the full binary through `@cpajs/cpa`'s optional
+dependencies. Lite packages exist for Linux x64/arm64 (glibc and musl), macOS x64/arm64 and Windows x64/arm64.
+Details: [compatibility.md](packages/cpa/docs/compatibility.md#lite-build), [lite/README.md](lite/README.md).
 
 ## Documentation
 
@@ -143,6 +170,8 @@ pnpm test                  # unit tests of every package
 pnpm build                 # pnpm -r build
 node scripts/build-binary.ts --target linux-x64-musl            # → dist-bin/
 CPA_BINARY=$PWD/dist-bin/linux-x64-musl/cli-proxy-api pnpm test:e2e   # contract tests against real CPA
+node scripts/build-binary.ts --variant lite --target linux-x64-musl  # → dist-bin/lite-linux-x64-musl/
+CPA_BINARY=$PWD/dist-bin/lite-linux-x64-musl/cli-proxy-api pnpm test:e2e  # also runs tests/e2e/lite.test.ts
 ```
 
 Package-level commands also work inside `packages/cpa` (for example `pnpm test:coverage`). The release scripts

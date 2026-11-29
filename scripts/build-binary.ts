@@ -4,8 +4,11 @@
  *   node scripts/build-binary.ts --target linux-x64-musl[,win32-ia32] [--source <dir>] [--out <dir>]
  *   node scripts/build-binary.ts --all-portable
  *   node scripts/build-binary.ts --target <id> --launcher-only   # add cpa-launcher to an existing build
+ *   node scripts/build-binary.ts --variant lite --target <id>    # the lite build (scripts/lite.ts)
  *
- * Output: <out>/<target>/{cli-proxy-api[.exe], BUILD-INFO.json}
+ * Output: <out>/<target>/{cli-proxy-api[.exe], BUILD-INFO.json}, or
+ * <out>/lite-<target>/ for --variant lite. With --all or --all-portable the
+ * lite variant builds only the targets marked `lite` in targets.ts.
  *
  * Portable targets cross-compile anywhere with CGO disabled. Plugin targets
  * follow the upstream release workflow:
@@ -18,9 +21,19 @@ import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { arch, platform } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { CPA_RELEASE } from '../packages/cpa/src/server/cpa-version.ts';
-import { LAUNCHER_NAME, TARGETS, binaryName, hasLauncher, packageName, type Target } from '../packages/cpa/src/server/targets.ts';
+import {
+  LAUNCHER_NAME,
+  TARGETS,
+  binaryName,
+  hasLauncher,
+  variantId,
+  variantPackageName,
+  type BinaryVariant,
+  type Target,
+} from '../packages/cpa/src/server/targets.ts';
 import { fetchSource } from './fetch-source.ts';
 import { CACHE_DIR, DEFAULT_BIN_DIR, ROOT, args, fail, log, run, selectTargets, sha256File, type BuildInfo } from './lib.ts';
+import { LITE_DIR, LITE_REMOVED, LITE_TOKENIZER, checkLiteBinary, prepareLiteOverlay } from './lite.ts';
 
 const FLAGS = ['-trimpath', '-buildvcs=false'];
 const LDFLAGS = [
@@ -49,8 +62,9 @@ function goEnv(target: Target): Record<string, string> {
   };
 }
 
-async function goBuild(source: string, output: string, env: Record<string, string>): Promise<void> {
-  await run('go', ['build', ...FLAGS, `-ldflags=${LDFLAGS}`, '-o', output, './cmd/server/'], {
+async function goBuild(source: string, output: string, env: Record<string, string>, overlay?: string): Promise<void> {
+  const extra = overlay === undefined ? [] : [`-overlay=${overlay}`];
+  await run('go', ['build', ...FLAGS, ...extra, `-ldflags=${LDFLAGS}`, '-o', output, './cmd/server/'], {
     cwd: source,
     env: {
       ...process.env,
@@ -61,7 +75,7 @@ async function goBuild(source: string, output: string, env: Record<string, strin
   });
 }
 
-async function buildLinuxGlibc(source: string, target: Target, output: string): Promise<void> {
+async function buildLinuxGlibc(source: string, target: Target, output: string, variant: BinaryVariant): Promise<void> {
   const hostArch = HOST_GOARCH[arch()];
   if (platform() !== 'linux' || hostArch !== target.goarch) {
     fail(`${target.id} must be built on a linux/${target.goarch} host (this is ${platform()}/${arch()}).`);
@@ -71,14 +85,18 @@ async function buildLinuxGlibc(source: string, target: Target, output: string): 
   const uid = process.getuid?.() ?? 0;
   const gid = process.getgid?.() ?? 0;
   const name = basename(output);
+  // The lite overlay refers to lite/ and the generated directory by their paths inside the container.
+  const lite = variant === 'lite' ? await prepareLiteOverlay(source, { source: '/src', lite: '/lite', generated: '/lite-gen' }) : undefined;
+  const overlay = lite === undefined ? '' : ` -overlay=/lite-gen/${basename(lite.overlay)}`;
+  const mounts = lite === undefined ? [] : ['-v', `${LITE_DIR}:/lite:ro`, '-v', `${lite.generated}:/lite-gen:ro`];
   const script = [
     'set -euo pipefail',
     `curl -fsSL https://go.dev/dl/go${CPA_RELEASE.goVersion}.linux-${target.goarch}.tar.gz | tar -C /tmp -xz`,
     'export PATH=/tmp/go/bin:$PATH GOTOOLCHAIN=local HOME=/tmp GOCACHE=/tmp/gocache GOMODCACHE=/tmp/gomod',
-    `CGO_ENABLED=1 GOOS=linux GOARCH=${target.goarch} go build ${FLAGS.join(' ')} -ldflags="${LDFLAGS}" -o "/out/${name}" ./cmd/server/`,
+    `CGO_ENABLED=1 GOOS=linux GOARCH=${target.goarch} go build ${FLAGS.join(' ')}${overlay} -ldflags="${LDFLAGS}" -o "/out/${name}" ./cmd/server/`,
     `chown ${uid}:${gid} "/out/${name}"`,
   ].join('\n');
-  await run('docker', ['run', '--rm', '-v', `${source}:/src:ro`, '-v', `${dirname(output)}:/out`, '-w', '/src', image, 'bash', '-c', script]);
+  await run('docker', ['run', '--rm', '-v', `${source}:/src:ro`, ...mounts, '-v', `${dirname(output)}:/out`, '-w', '/src', image, 'bash', '-c', script]);
 }
 
 async function freebsdSysroot(goarch: string): Promise<string> {
@@ -130,37 +148,44 @@ export async function buildLauncher(target: Target, dir: string): Promise<BuildI
   return { file: LAUNCHER_NAME, sha256: await sha256File(output), size: (await stat(output)).size };
 }
 
-async function buildOne(source: string, target: Target, outDir: string): Promise<BuildInfo> {
-  const dir = join(outDir, target.id);
+async function buildOne(source: string, target: Target, outDir: string, variant: BinaryVariant = 'full'): Promise<BuildInfo> {
+  const dir = join(outDir, variantId(target, variant));
   await rm(dir, { recursive: true, force: true });
   await mkdir(dir, { recursive: true });
   const output = join(dir, binaryName(target));
   const env = goEnv(target);
-  log(`building ${target.id} (${target.goos}/${target.goarch}, ${target.build})`);
+  log(`building ${variantId(target, variant)} (${target.goos}/${target.goarch}, ${target.build})`);
+  const overlay = variant === 'lite' && !(target.build === 'plugin' && target.goos === 'linux') ? (await prepareLiteOverlay(source)).overlay : undefined;
 
   if (target.build === 'portable') {
-    await goBuild(source, output, env);
+    await goBuild(source, output, env, overlay);
   } else if (target.goos === 'linux') {
-    await buildLinuxGlibc(source, target, output);
+    await buildLinuxGlibc(source, target, output, variant);
   } else if (target.goos === 'freebsd') {
     const sysroot = await freebsdSysroot(target.goarch);
-    await goBuild(source, output, {
-      ...env,
-      CC: `clang --target=${FREEBSD_CLANG[target.goarch]} --sysroot=${sysroot}`,
-      CGO_LDFLAGS: '-fuse-ld=lld',
-    });
+    await goBuild(
+      source,
+      output,
+      {
+        ...env,
+        CC: `clang --target=${FREEBSD_CLANG[target.goarch]} --sysroot=${sysroot}`,
+        CGO_LDFLAGS: '-fuse-ld=lld',
+      },
+      overlay,
+    );
   } else {
     if (platform() !== target.os || HOST_GOARCH[arch()] !== target.goarch) {
       fail(`${target.id} uses CGO and must be built natively on ${target.os}/${target.cpu}.`);
     }
-    await goBuild(source, output, env);
+    await goBuild(source, output, env, overlay);
   }
+  if (variant === 'lite') await checkLiteBinary(output);
 
   const launcher = await buildLauncher(target, dir);
   const info: BuildInfo = {
     ...(launcher === undefined ? {} : { launcher }),
     target: target.id,
-    package: packageName(target),
+    package: variantPackageName(target, variant),
     binary: binaryName(target),
     sha256: await sha256File(output),
     size: (await stat(output)).size,
@@ -174,6 +199,17 @@ async function buildOne(source: string, target: Target, outDir: string): Promise
     ldflags: LDFLAGS,
     toolchain: `go${CPA_RELEASE.goVersion}`,
     verification: target.verification,
+    // Only lite builds carry these, so a full build's BUILD-INFO.json is unchanged.
+    ...(variant === 'lite'
+      ? {
+          variant,
+          lite: {
+            removed: [...LITE_REMOVED],
+            overlay: 'lite/ applied with go build -overlay (scripts/lite.ts)',
+            tokenizer: `${LITE_TOKENIZER.module} ${LITE_TOKENIZER.version}, o200k_base only, vocabulary embedded gzip-compressed`,
+          },
+        }
+      : {}),
   };
   await writeFile(join(dir, 'BUILD-INFO.json'), `${JSON.stringify(info, null, 2)}\n`);
   log(`built ${output} sha256=${info.sha256}`);
@@ -188,13 +224,18 @@ if (import.meta.main) {
     source: { type: 'string' },
     out: { type: 'string' },
     'launcher-only': { type: 'boolean' },
+    variant: { type: 'string' },
   });
-  const targets = values['all-portable'] ? TARGETS.filter((t) => t.build === 'portable') : selectTargets(values);
+  const variant = (values.variant ?? 'full') as BinaryVariant;
+  if (variant !== 'full' && variant !== 'lite') fail(`--variant must be full or lite, got ${values.variant}`);
+  const listed = values['all-portable'] ? TARGETS.filter((t) => t.build === 'portable') : selectTargets(values);
+  // --all and --all-portable cover the lite targets only; --target builds what it names.
+  const targets = variant === 'lite' && (values.all || values['all-portable']) ? listed.filter((t) => t.lite) : listed;
   const outDir = values.out ?? DEFAULT_BIN_DIR;
   if (values['launcher-only']) {
     // Add cpa-launcher to existing builds without rebuilding CPA.
     for (const target of targets) {
-      const dir = join(outDir, target.id);
+      const dir = join(outDir, variantId(target, variant));
       const infoPath = join(dir, 'BUILD-INFO.json');
       if (!existsSync(infoPath)) fail(`${target.id}: no existing build in ${dir}`);
       const info = JSON.parse(await readFile(infoPath, 'utf8')) as BuildInfo;
@@ -203,6 +244,6 @@ if (import.meta.main) {
     }
   } else {
     const source = await fetchSource(values.source);
-    for (const target of targets) await buildOne(source, target, outDir);
+    for (const target of targets) await buildOne(source, target, outDir, variant);
   }
 }

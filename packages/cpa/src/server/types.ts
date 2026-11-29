@@ -2,6 +2,7 @@ import type { ChildProcess } from 'node:child_process';
 import type { CpaClient, ClientOptions } from '../client/index.ts';
 import type { CpaConfig } from '../client/types/config.ts';
 import type { CpaWarning, SuppressWarnings } from './warnings.ts';
+import type { BinaryVariant } from './targets.ts';
 
 /** Severity names used by CPA's logrus formatter. */
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error' | 'fatal';
@@ -52,6 +53,14 @@ export interface ManagementOptions {
 interface CommonServerOptions {
   /** Use this executable instead of the bundled platform package. */
   binaryPath?: string;
+  /**
+   * Which platform package to run when `binaryPath` is not set: `full`
+   * (`@cpajs/<target>`) or `lite` (`@cpajs/lite-<target>`, without the TUI,
+   * mDNS discovery, the Codex live WebRTC relay and the remote token stores).
+   * Defaults to `full` in @cpajs/cpa and `lite` in @cpajs/cpa-lite. Ignored
+   * with `binaryPath`.
+   */
+  variant?: BinaryVariant;
   /**
    * Working directory for CPA and home of the managed config file and auth
    * directory. When omitted, a temporary directory is created and removed on stop.
