@@ -1,5 +1,5 @@
 // Types for /v8/management/plugins.
-// Derived from CLIProxyAPI v8.0.77; see docs/api-coverage.md.
+// Derived from CLIProxyAPI v8.1.8; see docs/api-coverage.md.
 
 // ---------- plugins ----------
 export type PluginConfigFieldType = "string" | "number" | "integer" | "boolean" | "enum" | "array" | "object";

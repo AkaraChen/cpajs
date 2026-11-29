@@ -1,5 +1,5 @@
 // Types for /v8/management/credentials.
-// Derived from CLIProxyAPI v8.0.77; see docs/api-coverage.md.
+// Derived from CLIProxyAPI v8.1.8; see docs/api-coverage.md.
 
 import type { AuthStatus, CooldownReason, OkStatus, PartialFailure, RecentRequestBucket, SIWCStatus } from './common.ts';
 

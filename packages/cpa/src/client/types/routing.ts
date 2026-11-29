@@ -1,5 +1,5 @@
 // Types for /v8/management/routing.
-// Derived from CLIProxyAPI v8.0.77; see docs/api-coverage.md.
+// Derived from CLIProxyAPI v8.1.8; see docs/api-coverage.md.
 
 // ---------- routing/cooldown/reset ----------
 export interface CooldownResetRequest { auth_index: string }
@@ -9,7 +9,7 @@ export interface CooldownResetResponse { status: "ok"; auth_index: string; model
 export type StaticModelChannel =
   | "claude" | "gemini" | "gemini-interactions" | "vertex" | "aistudio" | "codex"
   | "kimi" | "kimi-ai" | "kimi.ai" | "kimi.com" | "antigravity"
-  | "xai" | "x-ai" | "grok" | "devin" | "meta" | "muse";
+  | "xai" | "x-ai" | "grok" | "devin" | "copilot" | "meta" | "muse";
 export interface ThinkingSupport {
   min?: number;
   max?: number;

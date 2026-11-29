@@ -339,23 +339,36 @@ describe('ops resources', () => {
   });
 
   it('reads server info from headers, including on 404', async () => {
-    const headers = { 'X-CPA-VERSION': '8.0.77', 'X-CPA-COMMIT': 'a5e8f69', 'X-CPA-BUILD-DATE': 'unknown', 'X-CPA-SUPPORT-PLUGIN': '1' };
+    const headers = { 'X-CPA-VERSION': '8.1.8', 'X-CPA-COMMIT': 'dbe641f', 'X-CPA-BUILD-DATE': 'unknown', 'X-CPA-SUPPORT-PLUGIN': '1' };
     const found = mockClient(() => Response.json(8, { headers }));
-    await expect(found.client.server.info()).resolves.toEqual({ version: '8.0.77', commit: 'a5e8f69', buildDate: 'unknown', supportPlugin: true });
+    await expect(found.client.server.info()).resolves.toEqual({ version: '8.1.8', commit: 'dbe641f', buildDate: 'unknown', supportPlugin: true });
     const missing = mockClient(() => Response.json({ error: 'not_found' }, { status: 404, headers }));
-    await expect(missing.client.server.info()).resolves.toMatchObject({ version: '8.0.77' });
+    await expect(missing.client.server.info()).resolves.toMatchObject({ version: '8.1.8' });
     const disabled = mockClient(() => new Response('', { status: 404 }));
     await expect(disabled.client.server.info()).rejects.toThrow(/X-CPA-VERSION/);
     const unauthorized = mockClient(() => Response.json({ error: 'invalid management key' }, { status: 401, headers }));
     await expect(unauthorized.client.server.info()).rejects.toBeInstanceOf(CpaHttpError);
   });
 
+  it('reads the server id from X-CPA-SERVER-ID and from /server/server-id', async () => {
+    const id = '0b7c3c7e-2f6e-4f21-9d55-5f0c2d0c8a11';
+    const headers = { 'X-CPA-VERSION': '8.1.8', 'X-CPA-COMMIT': 'dbe641f', 'X-CPA-BUILD-DATE': 'unknown', 'X-CPA-SERVER-ID': id };
+    const withId = mockClient(() => Response.json(8, { headers }));
+    await expect(withId.client.server.info()).resolves.toMatchObject({ version: '8.1.8', serverId: id });
+    // Older servers (< v8.1.0) send no X-CPA-SERVER-ID: the field is absent, not empty.
+    const older = mockClient(() => Response.json(8, { headers: { 'X-CPA-VERSION': '8.0.77' } }));
+    expect(await older.client.server.info()).not.toHaveProperty('serverId');
+    const { client, calls } = mockClient(() => Response.json({ 'server-id': id }));
+    await expect(client.server.serverId()).resolves.toBe(id);
+    expect(`${calls[0]!.method} ${calls[0]!.url.pathname}`).toBe('GET /v8/management/server/server-id');
+  });
+
   it('health hits the root without a key; latestVersion unwraps the tag', async () => {
     const { client, calls } = mockClient((req) =>
-      req.url.pathname.endsWith('/healthz') ? Response.json({ status: 'ok' }) : Response.json({ 'latest-version': 'v8.0.77' }),
+      req.url.pathname.endsWith('/healthz') ? Response.json({ status: 'ok' }) : Response.json({ 'latest-version': 'v8.1.8' }),
     { baseUrl: 'http://cpa.test/prefix' });
     await expect(client.server.health()).resolves.toEqual({ status: 'ok' });
-    await expect(client.server.latestVersion()).resolves.toBe('v8.0.77');
+    await expect(client.server.latestVersion()).resolves.toBe('v8.1.8');
     expect(calls[0]!.url.pathname).toBe('/prefix/healthz');
     expect(calls[0]!.headers.get('authorization')).toBeNull();
     expect(calls[1]!.url.pathname).toBe('/prefix/v8/management/server/latest-version');

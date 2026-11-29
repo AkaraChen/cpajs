@@ -27,7 +27,7 @@ export class OAuthResource {
   }
 
   /**
-   * Starts a login and returns the URL to open. Device flows (xai, meta, kimi)
+   * Starts a login and returns the URL to open. Device flows (xai, meta, kimi, copilot)
    * also return `user_code`. Poll {@link status} with the returned `state`.
    */
   async start(request: OAuthAuthUrlRequest, options: RequestOptions = {}): Promise<OAuthAuthUrlResponse> {

@@ -101,7 +101,7 @@ describe.skipIf(!lite)('lite build: removed features report the lite build', () 
   it.each([
     ['PGSTORE_DSN', { PGSTORE_DSN: 'postgres://cpa@127.0.0.1:1/cpa' }, 'failed to initialize postgres token store'],
     ['OBJECTSTORE_ENDPOINT', { OBJECTSTORE_ENDPOINT: 'http://127.0.0.1:1', OBJECTSTORE_BUCKET: 'cpa' }, 'failed to initialize object token store'],
-    ['GITSTORE_GIT_URL', { GITSTORE_GIT_URL: 'https://127.0.0.1:1/cpa.git' }, 'failed to prepare git token store'],
+    ['GITSTORE_GIT_URL', { GITSTORE_GIT_URL: 'https://127.0.0.1:1/cpa.git' }, 'failed to bootstrap git-backed config'],
   ])('%s', async (_name, env, prefix) => {
     const result = await runBinary(lite!, ['-config', config], dir, env);
     expect(result.code).toBe(1);

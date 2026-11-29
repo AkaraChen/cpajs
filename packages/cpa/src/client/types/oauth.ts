@@ -1,5 +1,5 @@
 // Types for /v8/management/oauth.
-// Derived from CLIProxyAPI v8.0.77; see docs/api-coverage.md.
+// Derived from CLIProxyAPI v8.1.8; see docs/api-coverage.md.
 
 import type { OkStatus, StatusErrorBody } from './common.ts';
 import type { RecoveryStage, RenewalState } from './credentials.ts';
@@ -17,7 +17,7 @@ export interface VertexImportResponse {
 
 // ---------- GET|POST /oauth/auth-url ----------
 export type BuiltinOAuthProvider =
-  | 'claude' | 'codex' | 'antigravity' | 'kimi' | 'kimi-ai' | 'xai' | 'devin' | 'meta';
+  | 'claude' | 'codex' | 'antigravity' | 'kimi' | 'kimi-ai' | 'xai' | 'devin' | 'copilot' | 'meta';
 export interface OAuthAuthUrlQuery {
   provider?: BuiltinOAuthProvider | (string & {});
   is_webui?: '1' | 'true' | 'yes' | 'on' | '0' | 'false' | 'no' | 'off';

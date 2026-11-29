@@ -6,16 +6,40 @@ All notable changes to `@cpajs/cpa`. The bundled CLIProxyAPI version is listed p
 
 ## Unreleased
 
+Bundled CLIProxyAPI: v8.1.8 (was v8.0.77). Control panel: v1.29.2 (was v1.28.1). Go toolchain unchanged (1.26.10).
+Both the full and the lite build ship v8.1.8.
+
 ### Added
 
+- `server.serverId()`: `GET /server/server-id`, the stable UUID of the deployment (`server.server-id` in the
+  config, or a process-local UUID when the config cannot be written). `server.info()` also returns it as
+  `serverId`, from the `X-CPA-SERVER-ID` header CPA now sends on authenticated responses.
+- Types for the upstream additions: the `copilot` OAuth provider (a device flow, like xai and meta) and
+  `copilot` model-definitions channel; `server.server-id`,
+  `oauth.providers.claude.oauth-include-create-api-key` and `request-scoped-errors` on Vertex API keys in the
+  config; `server-id` in config write results; `selection_id`, `auth_id` and `base_url` on usage queue
+  records.
+
 - **Lite build.** `@cpajs/cpa-lite` (same API as `@cpajs/cpa`) and the `@cpajs/lite-<target>` platform packages
-  ship a CLIProxyAPI v8.0.77 build about 44% smaller, without the terminal UI, mDNS discovery, the Codex live
+  ship a CLIProxyAPI build about 43% smaller, without the terminal UI, mDNS discovery, the Codex live
   WebRTC media relay and the Postgres / object storage / git token stores, and with only the o200k_base tokenizer
   vocabulary. Lite packages exist for linux x64/arm64 (glibc and musl), macOS x64/arm64 and Windows x64/arm64.
   See "Lite build" in the README and in [docs/compatibility.md](docs/compatibility.md#lite-build).
 - `startServer({ variant })` and `resolveBinary({ variant })` pick the `full` or `lite` platform package;
   `DEFAULT_VARIANT`, `LITE_TARGETS`, `variantId`, `variantPackageName` and the `BinaryVariant` type are exported
   from `/server`, and `LITE_PACKAGES` / `resolveLitePackage` from `/binary`. `ResolvedBinary` gains `variant`.
+
+### Upstream behaviour to know about
+
+- CPA writes a `server.server-id` UUID into `config.yaml` and includes it in every config read, so
+  `config.getYaml()` is no longer byte-identical to a file that had none.
+- Config writes without `If-Match` now fail with 409 `config_changed` when the file changed between CPA's read and
+  its write, instead of overwriting it. Config files are read and replaced under file locks, so the earlier
+  transient `500 invalid_config "empty config"` read during a rewrite is gone.
+- `routing.modelDefinitions('copilot' | 'devin')` returns IDs prefixed with `copilot/` / `devin/`, and channel
+  names are matched case-insensitively.
+- Lite: with `GITSTORE_GIT_URL` set, the lite build now fails in `failed to bootstrap git-backed config: …`
+  (upstream moved the first failing call); the message after the prefix is unchanged.
 
 ## 0.1.0-rc.9
 

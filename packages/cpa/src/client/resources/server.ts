@@ -1,15 +1,17 @@
 import { CpaHttpError } from '../errors.ts';
-import type { HealthzResponse, LatestVersionResponse, ServerInfo } from '../types/server.ts';
+import type { HealthzResponse, LatestVersionResponse, ServerIdResponse, ServerInfo } from '../types/server.ts';
 import type { RequestOptions, Transport } from '../transport.ts';
 
 function readInfo(headers: Headers): ServerInfo | undefined {
   const version = headers.get('X-CPA-VERSION');
   if (version === null) return undefined;
+  const serverId = headers.get('X-CPA-SERVER-ID');
   return {
     version,
     commit: headers.get('X-CPA-COMMIT') ?? '',
     buildDate: headers.get('X-CPA-BUILD-DATE') ?? '',
     supportPlugin: headers.get('X-CPA-SUPPORT-PLUGIN') === '1',
+    ...(serverId ? { serverId } : {}),
   };
 }
 
@@ -27,8 +29,8 @@ export class ServerResource {
   }
 
   /**
-   * Version, commit, build date and plugin support of the running server,
-   * read from the `X-CPA-*` headers of a cheap authenticated request.
+   * Version, commit, build date, plugin support and server ID of the running
+   * server, read from the `X-CPA-*` headers of a cheap authenticated request.
    */
   async info(options: RequestOptions = {}): Promise<ServerInfo> {
     let headers: Headers;
@@ -44,7 +46,16 @@ export class ServerResource {
     return info;
   }
 
-  /** Latest CLIProxyAPI release tag on GitHub (e.g. `"v8.0.77"`), fetched by the server. */
+  /**
+   * Stable UUID identifying this deployment: `server.server-id` from the
+   * config, or a process-local UUID when the config cannot be written.
+   */
+  async serverId(options: RequestOptions = {}): Promise<string> {
+    const res = await this.#t.request<ServerIdResponse>({ ...options, method: 'GET', path: '/server/server-id' });
+    return res.data['server-id'];
+  }
+
+  /** Latest CLIProxyAPI release tag on GitHub (e.g. `"v8.1.8"`), fetched by the server. */
   async latestVersion(options: RequestOptions = {}): Promise<string> {
     const res = await this.#t.request<LatestVersionResponse>({ ...options, method: 'GET', path: '/server/latest-version' });
     return res.data['latest-version'];

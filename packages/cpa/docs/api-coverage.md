@@ -1,7 +1,7 @@
 # v8 management API coverage
 
-Supported CLIProxyAPI version: **v8.0.77** (commit `a5e8f69`). Every route registered in
-[`internal/api/server_management_v8.go`](https://github.com/router-for-me/CLIProxyAPI/blob/a5e8f69e56309e1ef6d6872e667da81fdfbce2ce/internal/api/server_management_v8.go)
+Supported CLIProxyAPI version: **v8.1.8** (commit `dbe641f`). Every route registered in
+[`internal/api/server_management_v8.go`](https://github.com/router-for-me/CLIProxyAPI/blob/dbe641f286a489ecb39e3c041c554371e6add864/internal/api/server_management_v8.go)
 is listed below. Handler references are relative to `internal/api/handlers/management/` at that commit.
 
 Official reference: <https://help.router-for.me/management/apiv8>. The client follows the
@@ -14,9 +14,9 @@ plugin-enabled linux-x64-gnu build; plugin store tests use a local registry thro
 
 ## Common behaviour
 
-| Topic | Behaviour (verified against v8.0.77) | Client |
+| Topic | Behaviour (verified against v8.1.8) | Client |
 | --- | --- | --- |
-| Auth | `Authorization: Bearer <key>`. CPA also accepts a bare `Authorization: <key>` or `X-Management-Key`. Wrong key → 401 `{"error":"invalid management key"}`. Five failures from one IP ban it for 30 minutes, localhost included (handler.go:351-479). Since v8.0.70 a verified key's hash is cached for one hour (auth_cache.go), so repeated requests skip bcrypt; changing `secret-key` clears the cache. | Always sends Bearer; `CpaHttpError.errorCode`. **U E** |
+| Auth | `Authorization: Bearer <key>`. CPA also accepts a bare `Authorization: <key>` or `X-Management-Key`. Wrong key → 401 `{"error":"invalid management key"}`. Five failures from one IP ban it for 30 minutes, localhost included (handler.go:351-388). Since v8.0.70 a verified key's hash is cached for one hour (auth_cache.go), so repeated requests skip bcrypt; changing `secret-key` clears the cache. | Always sends Bearer; `CpaHttpError.errorCode`. **U E** |
 | Remote access | Non-loopback clients need `management.allow-remote`. Setting `MANAGEMENT_PASSWORD` also allows them; cpajs only sets it for `management.viaEnvironment`. | The default `startServer({ management: { key } })` writes a bcrypt hash and leaves `allow-remote` false; `management.viaEnvironment` uses `MANAGEMENT_PASSWORD`, which also allows them. |
 | Disabled management | 404 with an empty body and no `X-CPA-*` headers. | `CpaHttpError` with `status: 404`, `data: undefined`. **U** |
 | Version headers | `X-CPA-VERSION`, `X-CPA-COMMIT`, `X-CPA-BUILD-DATE`, `X-CPA-SUPPORT-PLUGIN` on every authenticated response, 401/403 included. | `client.server.info()`. **U E** |
@@ -27,31 +27,31 @@ plugin-enabled linux-x64-gnu build; plugin store tests use a local registry thro
 
 ## Routes
 
-### Config: `ConfigV8` (config_v8.go:27)
+### Config: `ConfigV8` (config_v8.go:29)
 
 All config routes are served by one handler. Every read returns a strong `ETag`, which is the SHA-256 of
 the file on disk. Every write accepts an optional `If-Match` and returns 412 `precondition_failed` on a
-mismatch. A successful write returns `{"status":"ok","config-version":8}`. Writes migrate a legacy file to
-v8 and hot-reload it.
+mismatch. A write without `If-Match` returns 409 `config_changed` if the file changed between CPA's read and its
+write (CPA >= v8.1.0); both 409 and 412 carry the current ETag. A successful write returns
+`{"status":"ok","config-version":8,"server-id":"<uuid>"}` (`server-id` since v8.1.0). Writes migrate a legacy
+file to v8 and hot-reload it.
 
 | Method | Path | Request | Response | Client method | Tests | Status |
 | --- | --- | --- | --- | --- | --- | --- |
 | GET | `/config` | – | v8 document as JSON. TURN `username`/`credential` are removed and `auth_index` is injected into API keys. | `config.get()` → `{data, etag}` | U E | ✅ |
 | PUT | `/config` | JSON object, full replace | write result | `config.replace(doc, {ifMatch})` | U | ✅ |
 | PATCH | `/config` | JSON object, deep merge. Arrays replace; `null` is stored, not deleted. | write result | `config.patch(doc, {ifMatch})` | U E | ✅ |
-| GET | `/config.yaml` | – | `application/yaml`, lossless (comments kept, nothing redacted) | `config.getYaml()` | U E | ✅ |
+| GET | `/config.yaml` | – | `application/yaml`, comments kept, nothing redacted; `server.server-id` is injected when the file has none | `config.getYaml()` | U E | ✅ |
 | PUT | `/config.yaml` | YAML or JSON | write result | `config.replaceYaml(text)` | U E | ✅ |
 | GET | `/config/*path` | – | the node, any JSON value. Missing → 404 `not_found`. | `config.getPath(path)` | U E | ✅ |
 | PUT | `/config/*path` | any JSON value. Missing parents are created. | write result | `config.set(path, value)` | U E | ✅ |
 | PATCH | `/config/*path` | any JSON value; objects merge | write result | `config.patchPath(path, value)` | U E | ✅ |
 | DELETE | `/config/*path` | – | write result. Empty ancestors are pruned; missing → 404. | `config.delete(path)` | U E | ✅ |
 
-Transient read failure: CPA rewrites `config.yaml` non-atomically. It truncates and then writes
-(`os.WriteFile` in `internal/config/config_yaml.go:138` when the watcher hashes a plaintext secret, `O_TRUNC` in
-`WriteConfig`), and every config read goes to disk. A read that lands inside that window answers
-`500 {"error":"invalid_config","message":"empty config"}`. The client reports it like any other error; retry
-yourself if a transient read failure is acceptable. Read a node with `config.getPath`, change it, and write it
-back with `config.set` / `config.patchPath` plus the ETag as `ifMatch`. Note that `GET /config` strips TURN
+Since v8.1.0 CPA reads `config.yaml` under a shared file lock and replaces it with a compare-and-swap write under
+an exclusive lock (`internal/config/config_file.go`), so the earlier transient `500 invalid_config "empty config"`
+read during a rewrite no longer happens. Read a node with `config.getPath`, change it, and write it back with
+`config.set` / `config.patchPath` plus the ETag as `ifMatch`. Note that `GET /config` strips TURN
 `username`/`credential`, so read and write a node rather than the whole document when those matter.
 
 Path rules: segments are dash-case YAML keys. List indices cannot be addressed, so lists are replaced whole.
@@ -66,8 +66,9 @@ rewrite the file with its bcrypt hash a few seconds later, which changes the ETa
 | Method | Path | Handler | Client method | Tests | Status |
 | --- | --- | --- | --- | --- | --- |
 | GET | `/healthz` (root, no auth) | server_routes.go:55 | `server.health()` | U E | ✅ |
-| GET | `/server/latest-version` | config_basic.go:48 (calls GitHub) | `server.latestVersion()` → tag string | U | ✅ |
-| – | version headers | handler.go:353 | `server.info()` | U E | ✅ |
+| GET | `/server/latest-version` | config_basic.go:55 (calls GitHub) | `server.latestVersion()` → tag string | U | ✅ |
+| GET | `/server/server-id` | server_id.go:33 (stable deployment UUID, `server.server-id` or a process-local one) | `server.serverId()` → UUID string | U E | ✅ |
+| – | version headers | handler.go:353; `X-CPA-SERVER-ID` only on authenticated responses (handler.go:381) | `server.info()` (`serverId` since v8.1.0) | U E | ✅ |
 
 ### Requests
 
@@ -80,7 +81,7 @@ rewrite the file with its bcrypt hash a few seconds later, which changes the ETa
 | Method | Path | Handler | Client method | Tests | Status |
 | --- | --- | --- | --- | --- | --- |
 | POST | `/routing/cooldown/reset` | quota.go:28 | `routing.resetCooldown(authIndex)` | U E | ✅ |
-| GET | `/routing/model-definitions/:channel` | model_definitions.go:63 | `routing.modelDefinitions(channel)` | U E | ✅ |
+| GET | `/routing/model-definitions/:channel` | model_definitions.go:63 (channel matched case-insensitively; `copilot` and `devin` IDs are prefixed `copilot/` / `devin/` since v8.1.0) | `routing.modelDefinitions(channel)` | U E | ✅ |
 | POST | `/routing/model-definitions/refresh` | model_definitions.go:14 (no body; refetches `models.*` catalogs; 400 bad source, 502 fetch failed with the same fields) | `routing.refreshModelDefinitions()` | U | ✅ |
 | POST | `/models/refresh` | model_definitions.go:14 (same handler as above) | covered by `routing.refreshModelDefinitions()` | – | ✅ (equivalent) |
 
@@ -108,9 +109,9 @@ rewrite the file with its bcrypt hash a few seconds later, which changes the ETa
 | GET | `/credentials/models` | auth_files.go:336 | `credentials.models(name)` | U E | ✅ |
 | GET | `/credentials/download` | auth_files_crud.go:32 (attachment) | `credentials.download(name)` → `Blob` | U E | ✅ |
 | PATCH | `/credentials/status` | auth_files_fields.go:30 | `credentials.setStatus({name, disabled, auth_index?})` | U E | ✅ |
-| PATCH | `/credentials/fields` | auth_files_fields.go:263 | `credentials.patchFields({name, ...fields})` | U E | ✅ |
+| PATCH | `/credentials/fields` | auth_files_fields.go:268 | `credentials.patchFields({name, ...fields})` | U E | ✅ |
 | POST | `/credentials/refresh` | auth_files_refresh.go:15 (single refresh returns the redacted list entry since v8.0.50) | `credentials.refresh(selector)`, `credentials.refreshAll()` | U E | ✅ |
-| POST | `/credentials/verify` | auth_files_v8.go:544 (test inference pinned to one credential; 409 / 502 carry `{status:'error', verified:false, ...}`) | `credentials.verify(selector & {model})` | U E | ✅ |
+| POST | `/credentials/verify` | auth_files_v8.go:546 (test inference pinned to one credential; 409 / 502 carry `{status:'error', verified:false, ...}`) | `credentials.verify(selector & {model})` | U E | ✅ |
 | GET | `/credentials/siwc/status` | oauth_siwc.go:167 | `credentials.siwcStatus(selector)` | U | ✅ |
 
 E2E covers the success response shape with an API-key credential (its executor has no token to rotate) and
@@ -120,11 +121,11 @@ the missing-file 404. Rotation against a real provider needs provider tokens and
 
 | Method | Path | Handler | Client method | Tests | Status |
 | --- | --- | --- | --- | --- | --- |
-| GET, POST | `/oauth/auth-url` | auth_files_v8.go:135 (`target_auth_id` / `auth_index` re-login into an existing credential) | `oauth.start(request)` (always POST, so `proxy_url` is allowed) | U E | ✅ |
-| GET | `/oauth/status` | auth_files_provider_oauth.go:1319 (a finished targeted or Codex login adds `auth_id`, `saved`, `adopted`, `recovery_stage`, ...) | `oauth.status(state)`, `oauth.waitForCompletion(state)` | U E | ✅ |
-| DELETE | `/oauth/session` | auth_files_provider_oauth.go:1305 | `oauth.cancel(state)` | U E | ✅ |
+| GET, POST | `/oauth/auth-url` | auth_files_v8.go:135 (`target_auth_id` / `auth_index` re-login into an existing credential; `copilot` is a device flow since v8.1.0) | `oauth.start(request)` (always POST, so `proxy_url` is allowed) | U E | ✅ |
+| GET | `/oauth/status` | auth_files_provider_oauth.go:1317 (a finished targeted or Codex login adds `auth_id`, `saved`, `adopted`, `recovery_stage`, ...) | `oauth.status(state)`, `oauth.waitForCompletion(state)` | U E | ✅ |
+| DELETE | `/oauth/session` | auth_files_provider_oauth.go:1303 | `oauth.cancel(state)` | U E | ✅ |
 | GET, POST | `/oauth/callback` (no auth) | oauth_siwc.go:347/356 | `oauth.callback(body)` (POST) | U E | ✅ |
-| POST | `/oauth/import` | auth_files_v8.go:531 → vertex_import.go:18 | `oauth.importVertex({serviceAccount, location})` | U E | ✅ |
+| POST | `/oauth/import` | auth_files_v8.go:533 → vertex_import.go:18 | `oauth.importVertex({serviceAccount, location})` | U E | ✅ |
 | POST | `/oauth/siwc/bind` | oauth_siwc.go:222 | `oauth.siwcBind(name)` | U | ✅ |
 | GET | `/oauth/siwc/status` | oauth_siwc.go:167 | `oauth.siwcStatus(selector)` | U | ✅ |
 
@@ -161,9 +162,9 @@ Any other route can be called through `client.request({ method, path, query, jso
 
 ## Documentation differences
 
-These are differences between the official docs and the v8.0.77 source. The client follows the source.
+These are differences between the official docs and the v8.1.8 source. The client follows the source.
 
-| Topic | Docs | Source (v8.0.77) |
+| Topic | Docs | Source (v8.1.8) |
 | --- | --- | --- |
 | SIWC routes | Not listed | `POST /oauth/siwc/bind`, `GET /oauth/siwc/status` and `GET /credentials/siwc/status` exist. |
 | `/oauth/auth-url` | `GET` only | `POST` is also registered and is the only way to send `proxy_url` (it is refused in the query). |

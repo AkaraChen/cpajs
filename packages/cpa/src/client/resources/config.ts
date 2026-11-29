@@ -24,6 +24,8 @@ export interface ConfigWriteOptions extends RequestOptions {
 export interface ConfigWriteResult {
   status: 'ok';
   'config-version': 8;
+  /** The committed `server.server-id` (CPA >= v8.1.0). */
+  'server-id'?: string;
 }
 
 /**
