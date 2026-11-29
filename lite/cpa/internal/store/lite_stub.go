@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
 	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 )
 
@@ -17,6 +18,7 @@ var errLite = errors.New("remote token stores (PGSTORE_*, OBJECTSTORE_*, GITSTOR
 // PostgresStoreConfig mirrors the upstream configuration type.
 type PostgresStoreConfig struct {
 	DSN, Schema, ConfigTable, AuthTable, CooldownTable, SpoolDir string
+	OptionalConfig                                               bool
 }
 
 // PostgresStore is never constructed in the lite build.
@@ -27,8 +29,8 @@ func NewPostgresStore(ctx context.Context, cfg PostgresStoreConfig) (*PostgresSt
 	return nil, errLite
 }
 
-func (s *PostgresStore) Bootstrap(ctx context.Context, exampleConfigPath string) error {
-	return errLite
+func (s *PostgresStore) BootstrapConfig(ctx context.Context, exampleConfigPath string) (*config.Config, error) {
+	return nil, errLite
 }
 func (s *PostgresStore) ConfigPath() string { return "" }
 func (s *PostgresStore) AuthDir() string    { return "" }
@@ -37,7 +39,7 @@ func (s *PostgresStore) WorkDir() string    { return "" }
 // ObjectStoreConfig mirrors the upstream configuration type.
 type ObjectStoreConfig struct {
 	Endpoint, Bucket, AccessKey, SecretKey, Region, Prefix, LocalRoot string
-	UseSSL, PathStyle                                                 bool
+	UseSSL, PathStyle, OptionalConfig                                 bool
 }
 
 // ObjectTokenStore is never constructed in the lite build.
@@ -46,20 +48,23 @@ type ObjectTokenStore struct{ coreauth.Store }
 // NewObjectTokenStore reports that the object store is not compiled in.
 func NewObjectTokenStore(cfg ObjectStoreConfig) (*ObjectTokenStore, error) { return nil, errLite }
 
-func (s *ObjectTokenStore) Bootstrap(ctx context.Context, exampleConfigPath string) error {
-	return errLite
+func (s *ObjectTokenStore) BootstrapConfig(ctx context.Context, exampleConfigPath string) (*config.Config, error) {
+	return nil, errLite
 }
 func (s *ObjectTokenStore) ConfigPath() string { return "" }
 func (s *ObjectTokenStore) AuthDir() string    { return "" }
 
-// GitTokenStore fails in EnsureRepository, the first call main makes on it.
+// GitTokenStore fails in BootstrapConfig, the first call main makes on it
+// that can fail.
 type GitTokenStore struct{ coreauth.Store }
 
 func NewGitTokenStore(remote, username, password, branch string) *GitTokenStore {
 	return &GitTokenStore{}
 }
-func (s *GitTokenStore) SetBaseDir(dir string)               {}
-func (s *GitTokenStore) AuthDir() string                     { return "" }
-func (s *GitTokenStore) ConfigPath() string                  { return "" }
-func (s *GitTokenStore) EnsureRepository() error             { return errLite }
-func (s *GitTokenStore) PersistConfig(context.Context) error { return errLite }
+func (s *GitTokenStore) SetBaseDir(dir string)            {}
+func (s *GitTokenStore) SetOptionalConfig(optional bool) {}
+func (s *GitTokenStore) AuthDir() string                  { return "" }
+func (s *GitTokenStore) ConfigPath() string               { return "" }
+func (s *GitTokenStore) BootstrapConfig(ctx context.Context, example string) (*config.Config, error) {
+	return nil, errLite
+}

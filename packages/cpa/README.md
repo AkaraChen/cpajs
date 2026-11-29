@@ -10,7 +10,7 @@ manage any CPA instance with a hand-written, typed client for its native **v8 ma
 - Prebuilt CPA binaries for 23 platforms come through `optionalDependencies`, so `npm install` is all that is
   needed.
 
-Bundled CLIProxyAPI: **v8.0.77**.
+Bundled CLIProxyAPI: **v8.1.8**.
 
 - Upgrading: [CHANGELOG.md](CHANGELOG.md) and [docs/migration.md](docs/migration.md).
 - Platforms, versions and the versioning policy: [docs/compatibility.md](docs/compatibility.md).
@@ -300,7 +300,7 @@ name, whose optional dependencies are the `@cpajs/lite-<target>` platform packag
 npm install @cpajs/cpa-lite
 ```
 
-The lite binary is the same CLIProxyAPI release, about 44% smaller (linux-x64: 43.4 MB instead of 78.1 MB). It
+The lite binary is the same CLIProxyAPI release, about 43% smaller (linux-x64: 45.8 MB instead of 80.6 MB). It
 does not include:
 
 | Removed | Using it anyway |

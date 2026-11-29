@@ -20,7 +20,7 @@ import { buildArgs } from '../../src/server/args.ts';
 import { CpaBinaryError, CpaStartError, DEFAULT_VARIANT, startServer } from '../../src/server/index.ts';
 import { connectHost, formatOrigin, isLoopbackHost } from '../../src/server/readiness.ts';
 import { createRedactor } from '../../src/server/redact.ts';
-import { LITE_TARGETS, TARGETS, packageName, variantPackageName } from '../../src/server/targets.ts';
+import { LITE_TARGETS, TARGETS, packageName, variantPackageName, supportsPlugins } from '../../src/server/targets.ts';
 
 let dir: string;
 beforeEach(async () => {
@@ -515,5 +515,17 @@ describe('helpers', () => {
     for (const host of ['', '0.0.0.0', '::', '[::]', '192.168.1.10', 'cpa.example.com']) {
       expect(isLoopbackHost(host), host).toBe(false);
     }
+  });
+});
+
+describe('supportsPlugins', () => {
+  it('is true for plugin builds and for every Windows build, false for other portable builds', () => {
+    const byId = (id: string) => TARGETS.find((t) => t.id === id)!;
+    expect(supportsPlugins(byId('linux-x64-gnu'))).toBe(true);
+    expect(supportsPlugins(byId('win32-x64'))).toBe(true);
+    // Portable (CGO off), but CPA loads Windows plugin DLLs without CGO.
+    expect(supportsPlugins(byId('win32-ia32'))).toBe(true);
+    expect(supportsPlugins(byId('linux-x64-musl'))).toBe(false);
+    expect(supportsPlugins(byId('freebsd-arm64'))).toBe(false);
   });
 });

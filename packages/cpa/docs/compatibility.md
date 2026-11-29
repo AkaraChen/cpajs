@@ -9,6 +9,7 @@ The `@cpajs/cpa` version and the bundled CLIProxyAPI version are tracked separat
 | 0.0.x – 0.1.0-rc.3 | v8.0.43 | `307803510bce87f986fcf7b1a84190f105c7b4aa` | 1.26.10 | `/v8/management` | not bundled (CPA downloads the latest) |
 | 0.1.0-rc.4 – 0.1.0-rc.8 | v8.0.43 | `307803510bce87f986fcf7b1a84190f105c7b4aa` | 1.26.10 | `/v8/management` | v1.26.7 |
 | 0.1.0-rc.9 | v8.0.77 | `a5e8f69e56309e1ef6d6872e667da81fdfbce2ce` | 1.26.10 | `/v8/management` | v1.28.1 |
+| unreleased | v8.1.8 | `dbe641f286a489ecb39e3c041c554371e6add864` | 1.26.10 | `/v8/management` | v1.29.2 |
 
 The pinned release lives in [`src/server/cpa-version.ts`](../src/server/cpa-version.ts) and is exported at
 runtime as `CPA_RELEASE`. The client also works with other v8.x servers when the routes it calls exist there.
@@ -66,7 +67,8 @@ The package is ESM-only (`"type": "module"`, `import` exports, no CommonJS build
 Every target is built from the pinned source. Binary names and sizes are listed in `BUILD-INFO.json` inside each
 platform package. **Build**: `plugin` means CGO is on and dynamic library plugins are supported, which matches the
 upstream default. `portable` means CGO is off, the binary is static, and there are no plugins (upstream calls this
-"no-plugin"). **Verification**: `native` means CI starts the binary on matching hardware and runs HTTP smoke tests,
+"no-plugin"), except on Windows: CPA loads Windows plugin DLLs without CGO, so `@cpajs/win32-ia32` supports plugins
+too (advertised since CLIProxyAPI v8.1.x). **Verification**: `native` means CI starts the binary on matching hardware and runs HTTP smoke tests,
 `emulated` means the same under QEMU user-mode, and `cross-compiled` means the binary is only built.
 
 | Package | OS | CPU | libc | Build | Verification | Notes |
@@ -173,12 +175,12 @@ These are the targets with native CI runners, where the release workflow builds,
 the lite build next to the full one. The emulated and cross-compiled targets have no lite package; there
 `resolveBinary({ variant: 'lite' })` fails with `unsupported-platform`.
 
-Measured on linux-x64 (CLIProxyAPI v8.0.77, Go 1.26.10):
+Measured on linux-x64 (CLIProxyAPI v8.1.8, Go 1.26.10):
 
 | Target | Full | Lite | gzip -9 full | gzip -9 lite |
 | --- | --- | --- | --- | --- |
-| `linux-x64-musl` (portable) | 78,094,498 | 43,425,954 (−44.4%) | 26,072,735 | 16,754,329 (−35.7%) |
-| `linux-x64-gnu` (plugin) | 78,461,480 | 43,794,792 (−44.2%) | 26,217,051 | 16,898,634 (−35.5%) |
+| `linux-x64-musl` (portable) | 80,642,210 | 45,785,250 (−43.2%) | 26,985,172 | 17,599,171 (−34.8%) |
+| `linux-x64-gnu` (plugin) | 81,015,048 | 46,163,432 (−43.0%) | 27,133,933 | 17,748,889 (−34.6%) |
 
 ## Reproducibility
 

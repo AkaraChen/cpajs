@@ -1,7 +1,7 @@
 # The lite CLIProxyAPI build
 
 `node scripts/build-binary.ts --variant lite --target <id>` builds the pinned CLIProxyAPI without a few optional
-subsystems. It is about 44% smaller (linux-x64: 43.4 MB instead of 78.1 MB, 16.8 MB instead of 26.1 MB gzipped)
+subsystems. It is about 43% smaller (linux-x64: 45.8 MB instead of 80.6 MB, 17.6 MB instead of 27.0 MB gzipped)
 and ships as the `@cpajs/lite-<target>` platform packages and the `@cpajs/cpa-lite` entry package.
 
 Nothing here is a fork. [`scripts/lite.ts`](../scripts/lite.ts) builds a Go
@@ -13,7 +13,7 @@ names the lite build.
 | --- | --- | --- | --- |
 | Terminal UI (`-tui`) and clipboard (bubbletea, lipgloss, atotto/clipboard) | `internal/tui/*` except `client.go`, `loghook.go` | [`cpa/internal/tui/lite_stub.go`](cpa/internal/tui/lite_stub.go) | `-tui` exits 1 with `TUI error: the terminal UI (-tui) is not available in the lite build…`. `-tui -standalone` starts the embedded server first, as upstream does, then fails the same way. |
 | mDNS discovery (libp2p/zeroconf, miekg/dns) | `internal/discovery/zeroconf.go`, `browse_*.go` | [`cpa/internal/discovery/lite_stub.go`](cpa/internal/discovery/lite_stub.go) | `discover`, `-discover` and `-discover-json` exit 1 with `mDNS discovery is not available in the lite build…`. `discovery.enabled: true` logs that error as a warning and the server keeps serving HTTP (upstream's degraded mode). |
-| Codex live WebRTC media relay (pion) | `internal/client/codex/live/media.go`, `tcp_proxy.go` | [`cpa/internal/client/codex/live/lite_stub.go`](cpa/internal/client/codex/live/lite_stub.go) | With `codex.live-media-relay.enabled`, startup logs the lite error and `POST /v1/realtime/calls` answers 503 with it. With the relay disabled (the default) calls are forwarded upstream as in the full build. |
+| Codex live WebRTC media relay (pion) | `internal/client/codex/live/media.go`, `tcp_proxy.go`, `media_unsupported.go` | [`cpa/internal/client/codex/live/lite_stub.go`](cpa/internal/client/codex/live/lite_stub.go) | With `codex.live-media-relay.enabled`, startup logs the lite error and `POST /v1/realtime/calls` answers 503 with it. With the relay disabled (the default) calls are forwarded upstream as in the full build. |
 | Postgres, object storage (S3) and git token stores (pgx, minio, go-git) | every non-test file in `internal/store` | [`cpa/internal/store/lite_stub.go`](cpa/internal/store/lite_stub.go) | `PGSTORE_DSN`, `OBJECTSTORE_ENDPOINT` or `GITSTORE_GIT_URL` makes CPA exit 1 with `remote token stores (PGSTORE_*, OBJECTSTORE_*, GITSTORE_*) are not available in the lite build…`. |
 | tiktoken cl100k_base, p50k and r50k vocabularies | see below | [`tokenizer/codec/`](tokenizer/codec) | Every encoding is o200k_base. |
 

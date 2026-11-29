@@ -10,7 +10,7 @@
 <p align="center">
   <a href="https://www.npmjs.com/package/@cpajs/cpa"><img src="https://img.shields.io/npm/v/@cpajs/cpa/rc?label=%40cpajs%2Fcpa&color=0aa" alt="@cpajs/cpa on npm"></a>
   <a href="https://www.npmjs.com/package/@cpajs/codex-auth"><img src="https://img.shields.io/npm/v/@cpajs/codex-auth/rc?label=%40cpajs%2Fcodex-auth&color=0aa" alt="@cpajs/codex-auth on npm"></a>
-  <img src="https://img.shields.io/badge/CLIProxyAPI-v8.0.77-f5a623" alt="Bundled CLIProxyAPI v8.0.77">
+  <img src="https://img.shields.io/badge/CLIProxyAPI-v8.1.8-f5a623" alt="Bundled CLIProxyAPI v8.1.8">
   <img src="https://img.shields.io/badge/platforms-23-555" alt="23 platforms">
   <img src="https://img.shields.io/badge/node-%E2%89%A522-555" alt="Node >= 22">
   <a href="#license"><img src="https://img.shields.io/badge/license-MIT-555" alt="MIT"></a>
@@ -121,8 +121,8 @@ Build flavours and how each target is verified are listed in [compatibility.md](
 
 ## Lite build
 
-The full CPA binary is 78 MB on linux-x64. The lite build of the same release is 43 MB (44% smaller; 16.8 MB
-instead of 26.1 MB gzipped) and keeps the gateway, every provider, credential management, the management API,
+The full CPA binary is 81 MB on linux-x64. The lite build of the same release is 46 MB (43% smaller; 17.6 MB
+instead of 27.0 MB gzipped) and keeps the gateway, every provider, credential management, the management API,
 the control panel, Redis / Home mode, plugins and uTLS. It leaves out:
 
 - the terminal UI (`-tui`) and clipboard support;

@@ -1,5 +1,5 @@
 // Types for /v8/management/observability.
-// Derived from CLIProxyAPI v8.0.77; see docs/api-coverage.md.
+// Derived from CLIProxyAPI v8.1.8; see docs/api-coverage.md.
 
 import type { RecentRequestBucket } from './common.ts';
 
@@ -96,6 +96,9 @@ export interface UsageQueueRecord {
   request_id: string;
   execution_id?: string;
   home_selection?: UsageHomeSelection; // Home mode only
+  selection_id?: string;               // Home mode only
+  auth_id?: string;
+  base_url?: string;
   trace_id?: string;
   session_id?: string;
   parent_session_id?: string;

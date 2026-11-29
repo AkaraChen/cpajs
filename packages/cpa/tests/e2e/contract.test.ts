@@ -103,6 +103,9 @@ describe.skipIf(!binary)('client contract against real CPA', () => {
       expect(info.commit).toBe(CPA_RELEASE.commit.slice(0, 7));
       // The gnu matrix entry is the plugin-enabled build; the header value is still a boolean.
       expect(info.supportPlugin).toBeTypeOf('boolean');
+      // X-CPA-SERVER-ID and GET /server/server-id report the same deployment UUID.
+      expect(info.serverId).toMatch(/^[0-9a-f-]{36}$/);
+      await expect(client.server.serverId()).resolves.toBe(info.serverId);
     });
 
     it('stores a bcrypt hash and leaves remote management disabled', async () => {
@@ -138,7 +141,9 @@ describe.skipIf(!binary)('client contract against real CPA', () => {
     it('patches, reads paths, sets and deletes nodes', async () => {
       const before = await client.config.get();
       const patched = await client.config.patch({ routing: { strategy: 'fill-first' } }, { ifMatch: before.etag! });
-      expect(patched.data).toEqual({ status: 'ok', 'config-version': 8 });
+      // Since v8.1.0 every write also reports the committed server.server-id.
+      expect(patched.data).toEqual({ status: 'ok', 'config-version': 8, 'server-id': expect.stringMatching(/^[0-9a-f-]{36}$/) });
+      expect((await client.config.getPath('server/server-id')).data).toBe(patched.data['server-id']);
       expect(patched.etag).not.toBe(before.etag);
 
       expect((await client.config.getPath('routing/strategy')).data).toBe('fill-first');

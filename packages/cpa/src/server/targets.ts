@@ -9,8 +9,21 @@
 export type TargetBuild =
   /** CGO enabled, dynamic library plugins supported (matches the upstream default build). */
   | 'plugin'
-  /** CGO disabled, statically linked, no dynamic library plugins (upstream "no-plugin"). */
+  /**
+   * CGO disabled, statically linked (upstream "no-plugin"). No dynamic library
+   * plugins, except on Windows, where CPA loads plugin DLLs without CGO; see
+   * {@link supportsPlugins}.
+   */
   | 'portable';
+
+/**
+ * Whether the target's binary can load dynamic library plugins: every `plugin`
+ * build, and Windows regardless of CGO (CLIProxyAPI's Windows plugin loader
+ * does not need CGO, and since v8.1.x the binary advertises it).
+ */
+export function supportsPlugins(target: Pick<Target, 'build' | 'goos'>): boolean {
+  return target.build === 'plugin' || target.goos === 'windows';
+}
 
 /**
  * Which CLIProxyAPI build a platform package carries.

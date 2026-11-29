@@ -4,7 +4,7 @@
 // All fields are optional: GET returns only what is stored, without defaults.
 // `null` may appear wherever a value was explicitly set to null (PATCH keeps
 // nulls; on per-key overrides null means "inherit from the group").
-// Derived from CLIProxyAPI v8.0.77 internal/config; see docs/api-coverage.md.
+// Derived from CLIProxyAPI v8.1.8 internal/config; see docs/api-coverage.md.
 
 /** Duration string ("30s", "1h") – some fields also accept integer seconds. */
 export type CpaDuration = string | number;
@@ -48,7 +48,7 @@ export interface CpaKeyBase<M> extends CpaKeyShared<M> {
   readonly auth_index?: string;
 }
 export interface CpaGeminiKey extends CpaKeyBase<CpaGeminiModel> {}                                                   // GeminiKey
-export interface CpaVertexKey extends Omit<CpaKeyBase<CpaVertexModel>, "request-scoped-errors"> {                     // VertexCompatKey
+export interface CpaVertexKey extends CpaKeyBase<CpaVertexModel> {                                                    // VertexCompatKey
   interactions?: boolean | null; openapi?: boolean | null; "openapi-location"?: string | null;
 }
 export interface CpaCodexKey extends CpaKeyBase<CpaCodexModel> {                                                      // CodexKey (xai, meta alias it)
@@ -134,6 +134,8 @@ export interface CpaConfig {
     "trusted-proxies"?: string[];                         // IP/CIDR, validated (422)
     tls?: { enable?: boolean; cert?: string; key?: string };                              // TLSConfig
     "commercial-mode"?: boolean;
+    /** Stable deployment UUID. GET always includes it; a write fills in a new one when missing or invalid. */
+    "server-id"?: string;
     /** Seconds to drain in-flight requests on shutdown; 0 = off. */
     "shutdown-timeout"?: number;
     /** Local bbolt store; default path `<auth-dir>/kv.db`. */
@@ -230,13 +232,15 @@ export interface CpaConfig {
 
   oauth?: {
     "auth-dir"?: string; "auth-auto-refresh-workers"?: number;
-    /** keyed by channel: vertex, aistudio, antigravity, claude, codex, kimi, xai, meta, or plugin provider keys */
+    /** keyed by channel: vertex, aistudio, antigravity, claude, codex, kimi, xai, meta, copilot, or plugin provider keys */
     "model-alias"?: Record<string, CpaOAuthModelAlias[]>;
     "excluded-models"?: Record<string, string[]>;
     "request-scoped-errors"?: Record<string, CpaRequestScopedErrorRule[]>;
     settings?: Record<string, CpaOAuthModelSetting[]>;
     providers?: {
       aistudio?: { "ws-auth"?: boolean };
+      /** Whether Claude OAuth asks for the org:create_api_key scope (default true). */
+      claude?: { "oauth-include-create-api-key"?: boolean | null };
       codex?: {
         "live-media-relay"?: {                                                            // CodexLiveMediaRelayConfig
           enabled?: boolean; "max-sessions"?: number; "disable-private-remote-ips"?: boolean;
