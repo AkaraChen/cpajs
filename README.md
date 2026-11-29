@@ -39,7 +39,7 @@ JavaScript app: start it, point any OpenAI SDK at it, manage accounts and config
 ## Quick start
 
 ```sh
-npm install @cpajs/cpa@rc openai
+npm install @cpajs/cpa openai
 ```
 
 ```ts
@@ -63,7 +63,7 @@ the bundled web control panel, or the ChatGPT device flow below.
 ### Sign in with ChatGPT
 
 ```sh
-npm install @cpajs/codex-auth@rc
+npm install @cpajs/codex-auth
 ```
 
 ```ts
@@ -136,7 +136,7 @@ the control panel, Redis / Home mode, plugins and uTLS. It leaves out:
 Using a removed feature fails with an error that says it is not available in the lite build. To use it:
 
 ```sh
-npm install @cpajs/cpa-lite@rc     # instead of @cpajs/cpa; same API, imported from @cpajs/cpa-lite/server etc.
+npm install @cpajs/cpa-lite     # instead of @cpajs/cpa; same API, imported from @cpajs/cpa-lite/server etc.
 ```
 
 `@cpajs/cpa` can run a lite binary too: add the platform package (for example `@cpajs/lite-linux-x64-musl`) and
