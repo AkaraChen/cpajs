@@ -40,8 +40,14 @@ separate, last step: lite platform packages, a wait until they resolve (`wait-fo
 package before the first release that includes them:
 
 1. Build and pack them (`release.yml` on a pull request uploads the `tarballs` artifact), then publish a bootstrap
-   version below the current one by hand: unpack each tarball, `npm pkg set version=<lower version>`, `npm pack`,
-   `npm publish <tarball> --access public --tag rc`. For `@cpajs/cpa-lite`, also set its `optionalDependencies` to
-   the bootstrap version, or drop them.
-2. Approve the staged publishes (`npm stage list` / `npm stage approve`).
+   version below the current one by hand: unpack each tarball, `npm pkg set version=<lower version>`,
+   `npm pack --ignore-scripts` (the `@cpajs/cpa-lite` tarball carries a `prepack` script that needs the workspace),
+   `npm publish <tarball> --access public --tag <tag> --ignore-scripts`. For `@cpajs/cpa-lite`, also set its
+   `optionalDependencies` to the bootstrap version, or drop them.
+2. Approve the staged publishes (`npm stage list` / `npm stage approve`) if npm stages them.
 3. Run `node scripts/trust-publishers.ts --only <names>`; it knows the lite package names.
+
+They were bootstrapped this way for 0.1.0: `0.0.0-bootstrap.0` on the `bootstrap` dist-tag, built from the
+v8.1.8 lite tarballs of #95, with no `optionalDependencies` on `@cpajs/cpa-lite`. npm did not stage them, and it
+points `latest` at a package's first version whatever `--tag` says, so `latest` showed the bootstrap version until
+0.1.0 was published.
