@@ -10,7 +10,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { candidateTargets, currentPlatform } from '../packages/cpa/src/server/binary.ts';
-import { LITE_TARGETS, TARGETS, variantPackageName, type BinaryVariant } from '../packages/cpa/src/server/targets.ts';
+import { LITE_TARGETS, TARGETS, supportsPlugins, variantPackageName, type BinaryVariant } from '../packages/cpa/src/server/targets.ts';
 import { DEFAULT_NPM_DIR, LITE_ENTRY_PACKAGE, args, fail, log, run } from './lib.ts';
 import { startLocalRegistry } from './local-registry.ts';
 
@@ -142,7 +142,7 @@ if (import.meta.main) {
       else if (t.os !== expectedTarget.os || t.cpu !== expectedTarget.cpu) problems.push(`installed foreign package ${name}`);
       else if (t !== expectedTarget) log(`warning: ${pm} also installed ${name} (ignores the libc field); it is unused`);
     }
-    if (result.supportPlugin !== (expectedTarget.build === 'plugin')) problems.push(`supportPlugin ${String(result.supportPlugin)} does not match ${expectedTarget.build}`);
+    if (result.supportPlugin !== supportsPlugins(expectedTarget)) problems.push(`supportPlugin ${String(result.supportPlugin)} does not match ${expectedTarget.id} (${expectedTarget.build})`);
 
     if (values.typecheck) {
       await writeFile(join(dir, 'check.ts'), TYPECHECK_SOURCE.replaceAll("'@cpajs/cpa", `'${pkg}`));

@@ -67,7 +67,8 @@ The package is ESM-only (`"type": "module"`, `import` exports, no CommonJS build
 Every target is built from the pinned source. Binary names and sizes are listed in `BUILD-INFO.json` inside each
 platform package. **Build**: `plugin` means CGO is on and dynamic library plugins are supported, which matches the
 upstream default. `portable` means CGO is off, the binary is static, and there are no plugins (upstream calls this
-"no-plugin"). **Verification**: `native` means CI starts the binary on matching hardware and runs HTTP smoke tests,
+"no-plugin"), except on Windows: CPA loads Windows plugin DLLs without CGO, so `@cpajs/win32-ia32` supports plugins
+too (advertised since CLIProxyAPI v8.1.x). **Verification**: `native` means CI starts the binary on matching hardware and runs HTTP smoke tests,
 `emulated` means the same under QEMU user-mode, and `cross-compiled` means the binary is only built.
 
 | Package | OS | CPU | libc | Build | Verification | Notes |

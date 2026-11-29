@@ -22,7 +22,7 @@ import { join } from 'node:path';
 import { createClient } from '../packages/cpa/src/client/index.ts';
 import { CPA_RELEASE } from '../packages/cpa/src/server/cpa-version.ts';
 import { startServer } from '../packages/cpa/src/server/index.ts';
-import { LAUNCHER_NAME, binaryName, hasLauncher, variantId, type BinaryVariant, type Target } from '../packages/cpa/src/server/targets.ts';
+import { LAUNCHER_NAME, binaryName, hasLauncher, supportsPlugins, variantId, type BinaryVariant, type Target } from '../packages/cpa/src/server/targets.ts';
 import { DEFAULT_BIN_DIR, args, fail, log, selectTargets, sha256File, type BuildInfo } from './lib.ts';
 import { checkLiteBinary } from './lite.ts';
 
@@ -142,7 +142,7 @@ async function smoke(target: Target, binary: string, label = target.id): Promise
     const client = createClient({ baseUrl: server.origin, managementKey, timeoutMs: 30_000 });
     const info = await client.server.info();
     if (info.version !== CPA_RELEASE.version) throw new Error(`X-CPA-VERSION is ${info.version}, expected ${CPA_RELEASE.version}`);
-    const expectPlugin = target.build === 'plugin';
+    const expectPlugin = supportsPlugins(target);
     if (info.supportPlugin !== expectPlugin) throw new Error(`X-CPA-SUPPORT-PLUGIN is ${String(info.supportPlugin)}, expected ${String(expectPlugin)}`);
     const { data } = await client.config.get();
     if (data.server?.port !== server.port) throw new Error('config round trip did not return the bound port');

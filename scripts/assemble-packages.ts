@@ -21,6 +21,7 @@ import {
   binaryName,
   hasLauncher,
   packageName,
+  supportsPlugins,
   variantId,
   variantPackageName,
   type BinaryVariant,
@@ -39,7 +40,7 @@ function platformManifest(target: Target, version: string, repository: unknown) 
   return {
     name: packageName(target),
     version,
-    description: `CLIProxyAPI ${CPA_RELEASE.version} binary for ${target.id} (${target.build === 'plugin' ? 'with plugin support' : 'portable, no plugins'}), used by @cpajs/cpa`,
+    description: `CLIProxyAPI ${CPA_RELEASE.version} binary for ${target.id} (${target.build === 'plugin' ? 'with plugin support' : supportsPlugins(target) ? 'portable, with plugin support' : 'portable, no plugins'}), used by @cpajs/cpa`,
     license: 'MIT',
     repository,
     os: [target.os],
@@ -56,7 +57,7 @@ function liteManifest(target: Target, version: string, repository: unknown) {
   return {
     ...full,
     name: variantPackageName(target, 'lite'),
-    description: `CLIProxyAPI ${CPA_RELEASE.version} lite binary for ${target.id} (${target.build === 'plugin' ? 'with plugin support' : 'portable, no plugins'}; no TUI, mDNS, WebRTC relay or remote token stores), used by @cpajs/cpa-lite`,
+    description: `CLIProxyAPI ${CPA_RELEASE.version} lite binary for ${target.id} (${target.build === 'plugin' ? 'with plugin support' : supportsPlugins(target) ? 'portable, with plugin support' : 'portable, no plugins'}; no TUI, mDNS, WebRTC relay or remote token stores), used by @cpajs/cpa-lite`,
     cpa: { ...full.cpa, variant: 'lite' },
   };
 }
@@ -80,7 +81,7 @@ Each removed feature fails with an error that says it is not available in the li
 | --- | --- |
 | Source | ${CPA_RELEASE.repository}/tree/${CPA_RELEASE.commit} |
 | Go | ${info.go.version} (\`GOOS=${info.go.goos} GOARCH=${info.go.goarch}\`) |
-| Build | ${target.build === 'plugin' ? 'CGO enabled, dynamic library plugins supported' : 'CGO disabled, static, no dynamic library plugins'} |
+| Build | ${target.build === 'plugin' ? 'CGO enabled, dynamic library plugins supported' : supportsPlugins(target) ? 'CGO disabled, static, dynamic library plugins supported (Windows loads them without CGO)' : 'CGO disabled, static, no dynamic library plugins'} |
 | Size | ${info.size} bytes |
 | Verification | ${target.verification} |
 | SHA-256 | \`${info.sha256}\` |
@@ -100,7 +101,7 @@ through \`optionalDependencies\` and picks the right one for your platform.
 | --- | --- |
 | Source | ${CPA_RELEASE.repository}/tree/${CPA_RELEASE.commit} |
 | Go | ${info.go.version} (\`GOOS=${info.go.goos} GOARCH=${info.go.goarch}\`) |
-| Build | ${target.build === 'plugin' ? 'CGO enabled, dynamic library plugins supported' : 'CGO disabled, static, no dynamic library plugins'} |
+| Build | ${target.build === 'plugin' ? 'CGO enabled, dynamic library plugins supported' : supportsPlugins(target) ? 'CGO disabled, static, dynamic library plugins supported (Windows loads them without CGO)' : 'CGO disabled, static, no dynamic library plugins'} |
 | Verification | ${target.verification} |
 | SHA-256 | \`${info.sha256}\` |
 ${target.notes ? `\n${target.notes}\n` : ''}

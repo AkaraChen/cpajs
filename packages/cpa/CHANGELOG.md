@@ -36,6 +36,9 @@ Both the full and the lite build ship v8.1.8.
 - Config writes without `If-Match` now fail with 409 `config_changed` when the file changed between CPA's read and
   its write, instead of overwriting it. Config files are read and replaced under file locks, so the earlier
   transient `500 invalid_config "empty config"` read during a rewrite is gone.
+- Windows builds advertise plugin support without CGO (CPA's Windows plugin loader never needed it), so the
+  portable `@cpajs/win32-ia32` now reports `supportPlugin: true` in `server.info()`, and its package metadata says
+  so.
 - `routing.modelDefinitions('copilot' | 'devin')` returns IDs prefixed with `copilot/` / `devin/`, and channel
   names are matched case-insensitively.
 - Lite: with `GITSTORE_GIT_URL` set, the lite build now fails in `failed to bootstrap git-backed config: …`
