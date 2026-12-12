@@ -39,7 +39,7 @@ func (s *PostgresStore) WorkDir() string    { return "" }
 // ObjectStoreConfig mirrors the upstream configuration type.
 type ObjectStoreConfig struct {
 	Endpoint, Bucket, AccessKey, SecretKey, Region, Prefix, LocalRoot string
-	UseSSL, PathStyle, OptionalConfig                                 bool
+	UseSSL, PathStyle, OptionalConfig, AllowUnconditional             bool
 }
 
 // ObjectTokenStore is never constructed in the lite build.

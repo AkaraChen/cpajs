@@ -1,5 +1,5 @@
 // Types for /v8/management/oauth.
-// Derived from CLIProxyAPI v8.1.8; see docs/api-coverage.md.
+// Derived from CLIProxyAPI v8.1.23; see docs/api-coverage.md.
 
 import type { OkStatus, StatusErrorBody } from './common.ts';
 import type { RecoveryStage, RenewalState } from './credentials.ts';
@@ -17,7 +17,7 @@ export interface VertexImportResponse {
 
 // ---------- GET|POST /oauth/auth-url ----------
 export type BuiltinOAuthProvider =
-  | 'claude' | 'codex' | 'antigravity' | 'kimi' | 'kimi-ai' | 'xai' | 'devin' | 'copilot' | 'meta';
+  | 'claude' | 'codex' | 'antigravity' | 'kimi' | 'kimi-ai' | 'xai' | 'devin' | 'copilot' | 'meta' | 'google-ultra';
 export interface OAuthAuthUrlQuery {
   provider?: BuiltinOAuthProvider | (string & {});
   is_webui?: '1' | 'true' | 'yes' | 'on' | '0' | 'false' | 'no' | 'off';
@@ -43,7 +43,7 @@ export interface OAuthAuthUrlRequest {     // POST only
   verify_model?: string;
   [pluginMeta: string]: unknown;
 }
-export interface OAuthAuthUrlRedirectResponse { status: 'ok'; url: string; state: string; target_auth_id?: string }
+export interface OAuthAuthUrlRedirectResponse { status: 'ok'; url: string; state: string; target_auth_id?: string; expires_in?: number }
 export interface OAuthAuthUrlDeviceResponse {
   status: 'ok'; url: string; state: string; flow: 'device'; target_auth_id?: string;
   user_code?: string; expires_in?: number;

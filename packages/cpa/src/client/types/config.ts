@@ -4,7 +4,7 @@
 // All fields are optional: GET returns only what is stored, without defaults.
 // `null` may appear wherever a value was explicitly set to null (PATCH keeps
 // nulls; on per-key overrides null means "inherit from the group").
-// Derived from CLIProxyAPI v8.1.8 internal/config; see docs/api-coverage.md.
+// Derived from CLIProxyAPI v8.1.23 internal/config; see docs/api-coverage.md.
 
 /** Duration string ("30s", "1h") – some fields also accept integer seconds. */
 export type CpaDuration = string | number;
@@ -12,7 +12,7 @@ export type CpaDuration = string | number;
 export interface CpaThinkingSupport {            // registry ThinkingSupport
   min?: number; max?: number;
   "zero-allowed"?: boolean; "dynamic-allowed"?: boolean;
-  "disable-type"?: string; levels?: string[];
+  "disable-type"?: string; levels?: string[]; modes?: string[];
 }
 
 export interface CpaRequestScopedErrorRule {      // RequestScopedErrorRule
@@ -27,7 +27,7 @@ export interface CpaModelBase {
 export interface CpaGeminiModel extends CpaModelBase { "max-context-length"?: number; "is-compat"?: boolean }       // GeminiModel
 export interface CpaClaudeModel extends CpaGeminiModel {}                                                            // ClaudeModel
 export interface CpaCodexModel extends CpaGeminiModel { "support-configuration-update"?: boolean }                   // CodexModel
-export interface CpaVertexModel extends CpaModelBase { openapi?: boolean }                                           // VertexCompatModel
+export interface CpaVertexModel extends CpaModelBase { openapi?: boolean; "max-context-length"?: number }            // VertexCompatModel
 export interface CpaOpenAICompatModel extends CpaGeminiModel {                                                        // OpenAICompatibilityModel
   image?: boolean; "input-modalities"?: string[]; "output-modalities"?: string[]; "use-max-completion-tokens"?: boolean;
 }
@@ -47,12 +47,16 @@ export interface CpaKeyBase<M> extends CpaKeyShared<M> {
   /** Injected by GET JSON only; stripped on write. */
   readonly auth_index?: string;
 }
-export interface CpaGeminiKey extends CpaKeyBase<CpaGeminiModel> {}                                                   // GeminiKey
+export interface CpaGeminiKey extends CpaKeyBase<CpaGeminiModel> {                                                    // GeminiKey
+  "allow-vertex-signatures"?: boolean | null;
+}
 export interface CpaVertexKey extends CpaKeyBase<CpaVertexModel> {                                                    // VertexCompatKey
+  "stream-function-call-arguments"?: boolean | null;
   interactions?: boolean | null; openapi?: boolean | null; "openapi-location"?: string | null;
 }
 export interface CpaCodexKey extends CpaKeyBase<CpaCodexModel> {                                                      // CodexKey (xai, meta alias it)
   websockets?: boolean | null; "alpha-search"?: boolean | null; "disable-codex-cloaking"?: boolean | null;
+  "disable-image-generation"?: boolean | "chat" | "passthrough" | null;
 }
 export interface CpaConnectionPool { enabled?: boolean; "idle-conn-timeout"?: string; "max-idle-conns-per-host"?: number }
 /** Go RE2 pattern and its replacement. */
@@ -62,8 +66,18 @@ export interface CpaSensitiveReplace {
   "sensitive-words-replace"?: Record<string, string>;
   "sensitive-patterns-replace"?: CpaSensitivePatternRule[];
 }
+export interface CpaClaudeCloakDefaults {                                                                             // ClaudeCloakDefaults
+  entrypoint?: "cli" | "sdk-cli" | (string & {});
+  "system-prompt-prefix"?: string; "system-prompt-prefix-file"?: string;
+  "cache-ttl"?: "5m" | "1h" | (string & {});
+  "caller-system-as-reminder"?: boolean;
+}
 export interface CpaClaudeCloak extends CpaSensitiveReplace {                                                         // CloakConfig
   mode?: string; "strict-mode"?: boolean; "sensitive-words"?: string[]; "cache-user-id"?: boolean;
+  entrypoint?: "cli" | "sdk-cli" | (string & {});
+  "system-prompt-prefix"?: string; "system-prompt-prefix-file"?: string;
+  "cache-ttl"?: "5m" | "1h" | (string & {});
+  "caller-system-as-reminder"?: boolean | null;
 }
 export interface CpaClaudeKey extends CpaKeyBase<CpaClaudeModel> {                                                    // ClaudeKey
   "rebuild-mid-system-message"?: boolean | null; "native-tool-search"?: boolean | null;
@@ -139,7 +153,13 @@ export interface CpaConfig {
     /** Seconds to drain in-flight requests on shutdown; 0 = off. */
     "shutdown-timeout"?: number;
     /** Local bbolt store; default path `<auth-dir>/kv.db`. */
-    "kv-store"?: { disabled?: boolean; path?: string };
+    "kv-store"?: {
+      disabled?: boolean; path?: string;
+      "thought-signature-ttl"?: string;
+      "sync-mode"?: "sync" | "batch" | "periodic" | (string & {});
+      "sync-interval"?: string;
+      "ttl-refresh-threshold"?: number;
+    };
     "response-compression"?: { enabled?: boolean; "min-bytes"?: number };
     discovery?: {                                                                         // DiscoveryConfig
       enabled?: boolean; "service-name"?: string; "service-type"?: string; subtypes?: string[];
@@ -177,6 +197,7 @@ export interface CpaConfig {
     strategy?: "round-robin" | "weighted-round-robin" | "fill-first" | (string & {});
     "session-affinity"?: boolean; "session-affinity-ttl"?: string; "session-affinity-subagents"?: boolean;
     "session-affinity-rebind-on"?: string;
+    "session-affinity-rebind-on-models"?: string[];
     "force-model-prefix"?: boolean;
     retry?: { "request-retry"?: number; "max-retry-credentials"?: number; "max-retry-interval"?: number };
     cooldown?: { "disable-cooling"?: boolean; "save-cooldown-status"?: boolean; "transient-error-cooldown-seconds"?: number };
@@ -215,15 +236,17 @@ export interface CpaConfig {
       "header-defaults"?: CpaClaudeHeaderDefaults;
       /** Server-side model fallback; opt-in (off by default) since CPA v8.0.66. */
       "server-side-fallback"?: boolean;
+      cloak?: CpaClaudeCloakDefaults;
     };
     xai?: { "inject-x-search"?: boolean };                                                // XAIConfig
+    meta?: { "connection-pool"?: CpaConnectionPool };                                     // MetaConfig
   };
 
   "api-keys"?: {
-    gemini?: CpaKeyGroup<CpaGeminiKey, CpaGeminiModel>[];
-    interactions?: CpaKeyGroup<CpaGeminiKey, CpaGeminiModel>[];
-    vertex?: CpaKeyGroup<CpaVertexKey, CpaVertexModel>[];
-    codex?: CpaKeyGroup<CpaCodexKey, CpaCodexModel>[];
+    gemini?: (CpaKeyGroup<CpaGeminiKey, CpaGeminiModel> & { "allow-vertex-signatures"?: boolean | null })[];
+    interactions?: (CpaKeyGroup<CpaGeminiKey, CpaGeminiModel> & { "allow-vertex-signatures"?: boolean | null })[];
+    vertex?: (CpaKeyGroup<CpaVertexKey, CpaVertexModel> & { "stream-function-call-arguments"?: boolean | null })[];
+    codex?: (CpaKeyGroup<CpaCodexKey, CpaCodexModel> & { "disable-image-generation"?: boolean | "chat" | "passthrough" | null })[];
     claude?: CpaKeyGroup<CpaClaudeKey, CpaClaudeModel>[];
     xai?: CpaKeyGroup<CpaCodexKey, CpaCodexModel>[];
     meta?: CpaKeyGroup<CpaCodexKey, CpaCodexModel>[];
@@ -251,14 +274,22 @@ export interface CpaConfig {
         "header-defaults"?: { "user-agent"?: string; "beta-features"?: string };          // CodexHeaderDefaults
       };
       antigravity?: CpaSensitiveReplace & {                                               // AntigravityConfig + remaps
+        "refresh-mode"?: string; "refresh-lead"?: string;
+        "gzip-request-min-bytes"?: number | null;
+        "preserve-stream-usage-metadata"?: boolean;
+        "user-agent-platform"?: string;
+        "strict-hub-envelope"?: boolean;
         "sensitive-words"?: string[];
-        "connection-pool"?: CpaConnectionPool;
+        "connection-pool"?: CpaConnectionPool & { "reuse-within-turn"?: boolean; "share-with-probes"?: boolean };
         /** Pool-wide pause after a TOS_VIOLATION; off by default. */
         "tos-pause-window"?: string;
+        "aicode-endpoint-mode"?: "v1internal" | "auto" | "v1alpha" | (string & {});
+        "skip-refresh-on-tos-violation"?: boolean;
         "antigravity-credits"?: boolean;
         "signature-cache-enabled"?: boolean; "signature-bypass-strict"?: boolean;
       };
-      devin?: CpaSensitiveReplace & { "sensitive-words"?: string[] };
+      devin?: CpaSensitiveReplace & { "model-level-cooling"?: boolean; "sensitive-words"?: string[] };
+      "google-ultra"?: { "client-id"?: string; "client-secret"?: string; "client-version"?: string };
     };
   };
 

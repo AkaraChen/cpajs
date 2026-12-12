@@ -1,7 +1,7 @@
 # v8 management API coverage
 
-Supported CLIProxyAPI version: **v8.1.8** (commit `dbe641f`). Every route registered in
-[`internal/api/server_management_v8.go`](https://github.com/router-for-me/CLIProxyAPI/blob/dbe641f286a489ecb39e3c041c554371e6add864/internal/api/server_management_v8.go)
+Supported CLIProxyAPI version: **v8.1.23** (commit `60c4f9a`). Every route registered in
+[`internal/api/server_management_v8.go`](https://github.com/router-for-me/CLIProxyAPI/blob/60c4f9a7395c20c140d244740a766158137efbae/internal/api/server_management_v8.go)
 is listed below. Handler references are relative to `internal/api/handlers/management/` at that commit.
 
 Official reference: <https://help.router-for.me/management/apiv8>. The client follows the
@@ -14,7 +14,7 @@ plugin-enabled linux-x64-gnu build; plugin store tests use a local registry thro
 
 ## Common behaviour
 
-| Topic | Behaviour (verified against v8.1.8) | Client |
+| Topic | Behaviour (verified against v8.1.23) | Client |
 | --- | --- | --- |
 | Auth | `Authorization: Bearer <key>`. CPA also accepts a bare `Authorization: <key>` or `X-Management-Key`. Wrong key → 401 `{"error":"invalid management key"}`. Five failures from one IP ban it for 30 minutes, localhost included (handler.go:351-388). Since v8.0.70 a verified key's hash is cached for one hour (auth_cache.go), so repeated requests skip bcrypt; changing `secret-key` clears the cache. | Always sends Bearer; `CpaHttpError.errorCode`. **U E** |
 | Remote access | Non-loopback clients need `management.allow-remote`. Setting `MANAGEMENT_PASSWORD` also allows them; cpajs only sets it for `management.viaEnvironment`. | The default `startServer({ management: { key } })` writes a bcrypt hash and leaves `allow-remote` false; `management.viaEnvironment` uses `MANAGEMENT_PASSWORD`, which also allows them. |
@@ -81,7 +81,8 @@ rewrite the file with its bcrypt hash a few seconds later, which changes the ETa
 | Method | Path | Handler | Client method | Tests | Status |
 | --- | --- | --- | --- | --- | --- |
 | POST | `/routing/cooldown/reset` | quota.go:28 | `routing.resetCooldown(authIndex)` | U E | ✅ |
-| GET | `/routing/model-definitions/:channel` | model_definitions.go:63 (channel matched case-insensitively; `copilot` and `devin` IDs are prefixed `copilot/` / `devin/` since v8.1.0) | `routing.modelDefinitions(channel)` | U E | ✅ |
+| DELETE | `/routing/session-affinity` | `../managementv8/session_affinity.go:58` (`session_id` or `auth_index`/`name`; mutually exclusive) | `routing.releaseSessionAffinity(query)` | U E | ✅ |
+| GET | `/routing/model-definitions/:channel` | model_definitions.go:65 (channel matched case-insensitively; `copilot` and `devin` IDs are prefixed `copilot/` / `devin/` since v8.1.0; `google-ultra` added in v8.1.x) | `routing.modelDefinitions(channel)` | U E | ✅ |
 | POST | `/routing/model-definitions/refresh` | model_definitions.go:14 (no body; refetches `models.*` catalogs; 400 bad source, 502 fetch failed with the same fields) | `routing.refreshModelDefinitions()` | U | ✅ |
 | POST | `/models/refresh` | model_definitions.go:14 (same handler as above) | covered by `routing.refreshModelDefinitions()` | – | ✅ (equivalent) |
 
@@ -162,9 +163,9 @@ Any other route can be called through `client.request({ method, path, query, jso
 
 ## Documentation differences
 
-These are differences between the official docs and the v8.1.8 source. The client follows the source.
+These are differences between the official docs and the v8.1.23 source. The client follows the source.
 
-| Topic | Docs | Source (v8.1.8) |
+| Topic | Docs | Source (v8.1.23) |
 | --- | --- | --- |
 | SIWC routes | Not listed | `POST /oauth/siwc/bind`, `GET /oauth/siwc/status` and `GET /credentials/siwc/status` exist. |
 | `/oauth/auth-url` | `GET` only | `POST` is also registered and is the only way to send `proxy_url` (it is refused in the query). |

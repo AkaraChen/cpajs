@@ -4,6 +4,28 @@ All notable changes to `@cpajs/cpa`. The bundled CLIProxyAPI version is listed p
 (`@cpajs/<target>`) always share the main package version. Upgrading from an alpha? See
 [docs/migration.md](docs/migration.md).
 
+## Unreleased
+
+Bundled CLIProxyAPI: v8.1.23 (was v8.1.8). Control panel: v1.29.6 (was v1.29.2). Go toolchain unchanged (1.26.10).
+Both the full and the lite build ship v8.1.23.
+
+### Added
+
+- `routing.releaseSessionAffinity(query)`: `DELETE /routing/session-affinity`, releasing session-affinity bindings for
+  one `session_id` or one credential (`auth_index` / `name`) without interrupting in-flight requests.
+- Types for upstream additions: `google-ultra` OAuth provider and model-definitions channel; Claude OAuth plan
+  metadata (`organization_type`, `rate_limit_tier`) and `RenewalState` `'disabled'` on `AuthFileEntry`; `modes` on
+  `ThinkingSupport`; new config keys (`upstream.claude.cloak`, `upstream.meta`, `oauth.providers.google-ultra`,
+  `oauth.providers.devin.model-level-cooling`, `oauth.providers.antigravity` & `server.kv-store` options,
+  `routing.session-affinity-rebind-on-models`, per-provider `api-keys` overrides for `codex`, `gemini`/`interactions`,
+  and `vertex`).
+- Upstream Codex model catalog now includes `gpt-6.3-astra` (since CPA v8.1.22).
+
+### Upstream behaviour to know about
+
+- **Breaking upstream model change (CPA v8.1.9)**: `copilot/auto` is no longer published; use
+  `copilot/fusion-standard`, `copilot/fusion-high`, or `copilot/fusion-max` instead.
+
 ## 0.1.0
 
 First stable release. `@cpajs/cpa`, `@cpajs/codex-auth` and, for the first time, `@cpajs/cpa-lite` and the

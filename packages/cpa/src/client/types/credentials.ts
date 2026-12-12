@@ -1,5 +1,5 @@
 // Types for /v8/management/credentials.
-// Derived from CLIProxyAPI v8.1.8; see docs/api-coverage.md.
+// Derived from CLIProxyAPI v8.1.23; see docs/api-coverage.md.
 
 import type { AuthStatus, CooldownReason, OkStatus, PartialFailure, RecentRequestBucket, SIWCStatus } from './common.ts';
 
@@ -79,9 +79,12 @@ export interface AuthFileEntry {
   siwc_status?: SIWCStatus;
   siwc_bound?: boolean;
   siwc_expires_at?: string;
-  // v8 renewal / recovery view (auth_files.go:804-865)
+  // v8 renewal / recovery view
   /** Login entry the credential was signed in through (multi-entry OAuth plugins). */
   oauth_provider?: string;
+  /** Claude OAuth plan tier metadata (v8 only). */
+  organization_type?: string;
+  rate_limit_tier?: string;
   access_token_expires_at?: string; // RFC 3339
   next_refresh_after?: string;      // RFC 3339; only while in the future
   requires_sign_in: boolean;
@@ -105,7 +108,7 @@ export interface AuthFileEntry {
 }
 
 export type RenewalState =
-  | 'sign_in_required' | 'expired_sign_in_required' | 'retry_scheduled' | 'renewal_verified' | 'awaiting_first_renewal';
+  | 'sign_in_required' | 'expired_sign_in_required' | 'retry_scheduled' | 'renewal_verified' | 'awaiting_first_renewal' | 'disabled';
 export type RecoveryStage =
   | 'sign_in_required' | 'credential_saved' | 'quota_blocked' | 'renewal_verified' | 'inference_verified' | 'loaded';
 export interface CredentialRefreshError { code: string; message: string; http_status: number }

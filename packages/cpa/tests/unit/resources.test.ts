@@ -268,6 +268,8 @@ describe('ops resources', () => {
     await client.usage.apiKeys();
     await client.usage.popQueue(5);
     await client.routing.resetCooldown('abc');
+    await client.routing.releaseSessionAffinity({ session_id: 'sess-1' });
+    await client.routing.releaseSessionAffinity({ auth_index: 'abc' });
     await client.routing.modelDefinitions('claude');
     await client.routing.refreshModelDefinitions();
     await client.usage.inFlight();
@@ -290,6 +292,8 @@ describe('ops resources', () => {
       'GET /v8/management/observability/usage/api-keys',
       'GET /v8/management/observability/usage/queue?count=5',
       'POST /v8/management/routing/cooldown/reset',
+      'DELETE /v8/management/routing/session-affinity?session_id=sess-1',
+      'DELETE /v8/management/routing/session-affinity?auth_index=abc',
       'GET /v8/management/routing/model-definitions/claude',
       'POST /v8/management/routing/model-definitions/refresh',
       'GET /v8/management/observability/requests/in-flight',
@@ -339,11 +343,11 @@ describe('ops resources', () => {
   });
 
   it('reads server info from headers, including on 404', async () => {
-    const headers = { 'X-CPA-VERSION': '8.1.8', 'X-CPA-COMMIT': 'dbe641f', 'X-CPA-BUILD-DATE': 'unknown', 'X-CPA-SUPPORT-PLUGIN': '1' };
+    const headers = { 'X-CPA-VERSION': '8.1.23', 'X-CPA-COMMIT': '60c4f9a', 'X-CPA-BUILD-DATE': 'unknown', 'X-CPA-SUPPORT-PLUGIN': '1' };
     const found = mockClient(() => Response.json(8, { headers }));
-    await expect(found.client.server.info()).resolves.toEqual({ version: '8.1.8', commit: 'dbe641f', buildDate: 'unknown', supportPlugin: true });
+    await expect(found.client.server.info()).resolves.toEqual({ version: '8.1.23', commit: '60c4f9a', buildDate: 'unknown', supportPlugin: true });
     const missing = mockClient(() => Response.json({ error: 'not_found' }, { status: 404, headers }));
-    await expect(missing.client.server.info()).resolves.toMatchObject({ version: '8.1.8' });
+    await expect(missing.client.server.info()).resolves.toMatchObject({ version: '8.1.23' });
     const disabled = mockClient(() => new Response('', { status: 404 }));
     await expect(disabled.client.server.info()).rejects.toThrow(/X-CPA-VERSION/);
     const unauthorized = mockClient(() => Response.json({ error: 'invalid management key' }, { status: 401, headers }));
@@ -352,9 +356,9 @@ describe('ops resources', () => {
 
   it('reads the server id from X-CPA-SERVER-ID and from /server/server-id', async () => {
     const id = '0b7c3c7e-2f6e-4f21-9d55-5f0c2d0c8a11';
-    const headers = { 'X-CPA-VERSION': '8.1.8', 'X-CPA-COMMIT': 'dbe641f', 'X-CPA-BUILD-DATE': 'unknown', 'X-CPA-SERVER-ID': id };
+    const headers = { 'X-CPA-VERSION': '8.1.23', 'X-CPA-COMMIT': '60c4f9a', 'X-CPA-BUILD-DATE': 'unknown', 'X-CPA-SERVER-ID': id };
     const withId = mockClient(() => Response.json(8, { headers }));
-    await expect(withId.client.server.info()).resolves.toMatchObject({ version: '8.1.8', serverId: id });
+    await expect(withId.client.server.info()).resolves.toMatchObject({ version: '8.1.23', serverId: id });
     // Older servers (< v8.1.0) send no X-CPA-SERVER-ID: the field is absent, not empty.
     const older = mockClient(() => Response.json(8, { headers: { 'X-CPA-VERSION': '8.0.77' } }));
     expect(await older.client.server.info()).not.toHaveProperty('serverId');
@@ -365,10 +369,10 @@ describe('ops resources', () => {
 
   it('health hits the root without a key; latestVersion unwraps the tag', async () => {
     const { client, calls } = mockClient((req) =>
-      req.url.pathname.endsWith('/healthz') ? Response.json({ status: 'ok' }) : Response.json({ 'latest-version': 'v8.1.8' }),
+      req.url.pathname.endsWith('/healthz') ? Response.json({ status: 'ok' }) : Response.json({ 'latest-version': 'v8.1.23' }),
     { baseUrl: 'http://cpa.test/prefix' });
     await expect(client.server.health()).resolves.toEqual({ status: 'ok' });
-    await expect(client.server.latestVersion()).resolves.toBe('v8.1.8');
+    await expect(client.server.latestVersion()).resolves.toBe('v8.1.23');
     expect(calls[0]!.url.pathname).toBe('/prefix/healthz');
     expect(calls[0]!.headers.get('authorization')).toBeNull();
     expect(calls[1]!.url.pathname).toBe('/prefix/v8/management/server/latest-version');

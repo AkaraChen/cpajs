@@ -456,6 +456,20 @@ describe.skipIf(!binary)('client contract against real CPA', () => {
       expect(error.status).toBe(404);
     });
 
+    it('releases session-affinity bindings by session_id and validates unknown credentials', async () => {
+      const released = await client.routing.releaseSessionAffinity({ session_id: 'nonexistent-session' });
+      expect(released).toMatchObject({
+        status: 'ok',
+        session_id: 'nonexistent-session',
+        removed: 0,
+        cache_removed: 0,
+        lcp_removed: 0,
+      });
+      expect(typeof released.active).toBe('boolean');
+      const error = (await client.routing.releaseSessionAffinity({ auth_index: 'does-not-exist' }).catch((e: unknown) => e)) as CpaHttpError;
+      expect(error.status).toBe(404);
+    });
+
     it('makes server-side API calls', async () => {
       const res = await client.requests.apiCall({ method: 'post', url: `${upstream.url}/echo`, header: { Authorization: 'Bearer abc' }, data: '{"x":1}' });
       expect(res.status_code).toBe(201);
