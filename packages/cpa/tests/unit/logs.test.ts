@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseLogLine } from '../../src/server/logs.ts';
 
-// Samples captured from CLIProxyAPI v8.1.8 (`internal/logging/global_logger.go`).
+// Samples captured from CLIProxyAPI v8.1.23 (`internal/logging/global_logger.go`).
 const TIMESTAMP = '2026-10-27 03:18:01';
 
 describe('log line parsing', () => {
@@ -42,7 +42,7 @@ describe('log line parsing', () => {
 
   it('leaves lines without CPA prefixes unparsed', () => {
     for (const line of [
-      'CLIProxyAPI Version: 8.1.8, Commit: dbe641f, BuiltAt: 2026-11-27T14:50:07Z',
+      'CLIProxyAPI Version: 8.1.23, Commit: 60c4f9a, BuiltAt: 2026-12-12T04:41:15Z',
       'API server started successfully on: 127.0.0.1:18317',
       'time="2026-10-27T03:18:01Z" level=info msg="old format"',
       'server clients and configuration updated: 0 clients',

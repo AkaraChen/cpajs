@@ -55,7 +55,7 @@ export class ServerResource {
     return res.data['server-id'];
   }
 
-  /** Latest CLIProxyAPI release tag on GitHub (e.g. `"v8.1.8"`), fetched by the server. */
+  /** Latest CLIProxyAPI release tag on GitHub (e.g. `"v8.1.23"`), fetched by the server. */
   async latestVersion(options: RequestOptions = {}): Promise<string> {
     const res = await this.#t.request<LatestVersionResponse>({ ...options, method: 'GET', path: '/server/latest-version' });
     return res.data['latest-version'];

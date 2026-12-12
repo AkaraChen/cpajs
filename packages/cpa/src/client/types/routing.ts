@@ -1,15 +1,38 @@
 // Types for /v8/management/routing.
-// Derived from CLIProxyAPI v8.1.8; see docs/api-coverage.md.
+// Derived from CLIProxyAPI v8.1.23; see docs/api-coverage.md.
 
 // ---------- routing/cooldown/reset ----------
 export interface CooldownResetRequest { auth_index: string }
 export interface CooldownResetResponse { status: "ok"; auth_index: string; models: string[] }
 
+// ---------- DELETE routing/session-affinity ----------
+/**
+ * Target for releasing session-affinity bindings. Pass either `session_id` or a
+ * credential selector (`auth_index` and/or `name`); passing both or neither returns 400.
+ */
+export type ReleaseSessionAffinityQuery =
+  | { session_id: string; auth_index?: never; name?: never }
+  | { auth_index: string; name?: string; session_id?: never }
+  | { name: string; auth_index?: string; session_id?: never };
+
+export interface ReleaseSessionAffinityResponse {
+  status: "ok";
+  /** Present when released by `session_id`. */
+  session_id?: string;
+  /** Present when released by credential (`auth_index` / `name`). */
+  auth_index?: string;
+  removed: number;
+  cache_removed: number;
+  lcp_removed: number;
+  /** false when `routing.session-affinity` is disabled. */
+  active: boolean;
+}
+
 // ---------- routing/model-definitions/:channel ----------
 export type StaticModelChannel =
   | "claude" | "gemini" | "gemini-interactions" | "vertex" | "aistudio" | "codex"
   | "kimi" | "kimi-ai" | "kimi.ai" | "kimi.com" | "antigravity"
-  | "xai" | "x-ai" | "grok" | "devin" | "copilot" | "meta" | "muse";
+  | "xai" | "x-ai" | "grok" | "devin" | "copilot" | "meta" | "muse" | "google-ultra";
 export interface ThinkingSupport {
   min?: number;
   max?: number;
@@ -17,6 +40,7 @@ export interface ThinkingSupport {
   dynamic_allowed?: boolean;
   disable_type?: string;
   levels?: string[];
+  modes?: string[];
 }
 export interface ModelInfo {
   id: string;

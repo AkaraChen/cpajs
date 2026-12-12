@@ -1,5 +1,5 @@
 // Types for /v8/management/observability.
-// Derived from CLIProxyAPI v8.1.8; see docs/api-coverage.md.
+// Derived from CLIProxyAPI v8.1.23; see docs/api-coverage.md.
 
 import type { RecentRequestBucket } from './common.ts';
 
