@@ -10,7 +10,7 @@ The `@cpajs/cpa` version and the bundled CLIProxyAPI version are tracked separat
 | 0.1.0-rc.4 – 0.1.0-rc.8 | v8.0.43 | `307803510bce87f986fcf7b1a84190f105c7b4aa` | 1.26.10 | `/v8/management` | v1.26.7 |
 | 0.1.0-rc.9 | v8.0.77 | `a5e8f69e56309e1ef6d6872e667da81fdfbce2ce` | 1.26.10 | `/v8/management` | v1.28.1 |
 | 0.1.0 | v8.1.8 | `dbe641f286a489ecb39e3c041c554371e6add864` | 1.26.10 | `/v8/management` | v1.29.2 |
-| unreleased | v8.1.23 | `60c4f9a7395c20c140d244740a766158137efbae` | 1.26.10 | `/v8/management` | v1.29.6 |
+| 0.1.1 | v8.1.23 | `60c4f9a7395c20c140d244740a766158137efbae` | 1.26.10 | `/v8/management` | v1.29.6 |
 
 The pinned release lives in [`src/server/cpa-version.ts`](../src/server/cpa-version.ts) and is exported at
 runtime as `CPA_RELEASE`. The client also works with other v8.x servers when the routes it calls exist there.
