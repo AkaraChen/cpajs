@@ -2,6 +2,10 @@
 
 All notable changes to `@cpajs/codex-auth`.
 
+## 0.1.1
+
+No changes. Released in lockstep with `@cpajs/cpa` 0.1.1.
+
 ## 0.1.0
 
 No changes. First stable release, in lockstep with `@cpajs/cpa` 0.1.0.
