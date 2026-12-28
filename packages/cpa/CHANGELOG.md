@@ -4,7 +4,7 @@ All notable changes to `@cpajs/cpa`. The bundled CLIProxyAPI version is listed p
 (`@cpajs/<target>`) always share the main package version. Upgrading from an alpha? See
 [docs/migration.md](docs/migration.md).
 
-## Unreleased
+## 0.1.2
 
 Bundled CLIProxyAPI: v8.1.39 (was v8.1.23). Control panel: v1.29.9 (was v1.29.6). Go toolchain unchanged (1.26.10).
 Both the full and the lite build ship v8.1.39.
