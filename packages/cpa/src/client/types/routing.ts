@@ -1,5 +1,5 @@
 // Types for /v8/management/routing.
-// Derived from CLIProxyAPI v8.1.23; see docs/api-coverage.md.
+// Derived from CLIProxyAPI v8.1.39; see docs/api-coverage.md.
 
 // ---------- routing/cooldown/reset ----------
 export interface CooldownResetRequest { auth_index: string }

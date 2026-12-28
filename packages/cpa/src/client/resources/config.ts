@@ -1,6 +1,6 @@
 import type { JsonValue } from '../types/common.ts';
 import type { CpaConfig, CpaConfigPath, CpaConfigValue } from '../types/config.ts';
-import { encodePath, type RequestOptions, type Transport } from '../transport.ts';
+import { encodePath, type Query, type RequestOptions, type Transport } from '../transport.ts';
 
 /** A value together with the ETag of the config file it was read from or written to. */
 export interface Versioned<T> {
@@ -81,8 +81,8 @@ export class ConfigResource {
     this.#t = transport;
   }
 
-  async #read<T>(path: string, responseType: 'json' | 'text', options: RequestOptions): Promise<Versioned<T>> {
-    const res = await this.#t.request<T>({ ...options, method: 'GET', path, responseType });
+  async #read<T>(path: string, responseType: 'json' | 'text', options: RequestOptions, query?: Query): Promise<Versioned<T>> {
+    const res = await this.#t.request<T>({ ...options, method: 'GET', path, responseType, ...(query ? { query } : {}) });
     return { data: res.data, etag: res.headers.get('ETag') ?? undefined };
   }
 
@@ -99,7 +99,7 @@ export class ConfigResource {
   /**
    * The whole config as JSON, migrated to v8 in memory. TURN `username` and
    * `credential` are removed and `auth_index` is added to API keys; writing it
-   * back is still safe. Use {@link getYaml} for a lossless copy.
+   * back is still safe. Use `getYaml({ raw: true })` for the exact file.
    */
   get(options: RequestOptions = {}): Promise<Versioned<CpaConfig>> {
     return this.#read('/config', 'json', options);
@@ -119,9 +119,14 @@ export class ConfigResource {
     return this.#write('PATCH', '/config', { json: partial }, options);
   }
 
-  /** The config file as YAML, with comments and without redaction. */
-  getYaml(options: RequestOptions = {}): Promise<Versioned<string>> {
-    return this.#read('/config.yaml', 'text', options);
+  /**
+   * The config file as YAML, with comments and without redaction. By default CPA
+   * projects it onto the v8 layout first (legacy keys moved, `server-id` filled in);
+   * `raw: true` (CPA >= v8.1.39) returns the file's bytes unchanged. Both carry the same ETag.
+   */
+  getYaml(options: RequestOptions & { raw?: boolean } = {}): Promise<Versioned<string>> {
+    const { raw, ...rest } = options;
+    return this.#read('/config.yaml', 'text', rest, raw ? { raw: 'true' } : undefined);
   }
 
   /** Replaces the whole document with YAML (JSON is accepted too). */

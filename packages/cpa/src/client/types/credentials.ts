@@ -1,5 +1,5 @@
 // Types for /v8/management/credentials.
-// Derived from CLIProxyAPI v8.1.23; see docs/api-coverage.md.
+// Derived from CLIProxyAPI v8.1.39; see docs/api-coverage.md.
 
 import type { AuthStatus, CooldownReason, OkStatus, PartialFailure, RecentRequestBucket, SIWCStatus } from './common.ts';
 
@@ -60,6 +60,7 @@ export interface AuthFileEntry {
   email?: string;
   project_id?: string;
   account_type?: 'oauth' | 'api_key';
+  /** Omitted for `account_type: 'api_key'` since CPA v8.1.39, so the key is not exposed. */
   account?: string;
   created_at?: string;
   modtime?: string;
@@ -72,6 +73,8 @@ export interface AuthFileEntry {
   note?: string;
   weight?: number;
   websockets?: boolean;
+  /** Send Codex HTTP requests over websockets (v8). */
+  http_to_websockets?: boolean;
   request_retry?: number;
   // codex only (v8)
   siwc_bind_supported?: boolean;
@@ -102,7 +105,7 @@ export interface AuthFileEntry {
   next_action?: 'sign_in';
   recovery_hint?: string;
   renewal_event?: RenewalSignInRequiredEvent;
-  // Antigravity TOS_VIOLATION deactivation (auth_files.go:704-711)
+  // Antigravity TOS_VIOLATION deactivation (auth_files.go)
   tos_appeal_url?: string;
   tos_appeal_url_text?: string;
 }
@@ -171,6 +174,8 @@ export interface PatchCredentialFieldsRequest {
   weight?: number | null;
   request_retry?: number | null;
   websockets?: boolean | null;
+  http_to_websockets?: boolean | null;
+  auth_kind?: string | null;
   disabled?: boolean | null;
   prefix?: string | null;
   proxy_url?: string | null;

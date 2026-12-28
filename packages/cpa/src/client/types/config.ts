@@ -4,7 +4,7 @@
 // All fields are optional: GET returns only what is stored, without defaults.
 // `null` may appear wherever a value was explicitly set to null (PATCH keeps
 // nulls; on per-key overrides null means "inherit from the group").
-// Derived from CLIProxyAPI v8.1.23 internal/config; see docs/api-coverage.md.
+// Derived from CLIProxyAPI v8.1.39 internal/config; see docs/api-coverage.md.
 
 /** Duration string ("30s", "1h") – some fields also accept integer seconds. */
 export type CpaDuration = string | number;
@@ -40,6 +40,8 @@ export interface CpaKeyShared<M> {
   "request-scoped-errors"?: CpaRequestScopedErrorRule[] | null;
   /** Per-credential upstream connection reuse; omitted = a fresh transport per request. */
   "connection-pool"?: CpaConnectionPool | null;
+  /** Logical account identifier carried into usage records and request events. */
+  "account-id"?: string | null;
 }
 export interface CpaKeyBase<M> extends CpaKeyShared<M> {
   "api-key": string;
@@ -57,6 +59,8 @@ export interface CpaVertexKey extends CpaKeyBase<CpaVertexModel> {              
 export interface CpaCodexKey extends CpaKeyBase<CpaCodexModel> {                                                      // CodexKey (xai, meta alias it)
   websockets?: boolean | null; "alpha-search"?: boolean | null; "disable-codex-cloaking"?: boolean | null;
   "disable-image-generation"?: boolean | "chat" | "passthrough" | null;
+  /** Per key only (not a group field); forced to false for xai and meta. */
+  "http-to-websockets"?: boolean | null;
 }
 export interface CpaConnectionPool { enabled?: boolean; "idle-conn-timeout"?: string; "max-idle-conns-per-host"?: number }
 /** Go RE2 pattern and its replacement. */
@@ -88,6 +92,8 @@ export interface CpaKeyGroup<K, M> extends CpaKeyShared<M> {
 }
 export interface CpaOpenAICompatKey {                                                                                 // OpenAICompatibilityAPIKey
   "api-key": string; weight?: number | null; "proxy-url"?: string; "connection-pool"?: CpaConnectionPool;
+  /** Overrides the group's `account-id` for this key. */
+  "account-id"?: string;
   readonly auth_index?: string;
 }
 export interface CpaOpenAICompatGroup {                                                                               // OpenAICompatibility (keys replaces api-key-entries)
@@ -96,6 +102,7 @@ export interface CpaOpenAICompatGroup {                                         
   "support-prompt-cache-key"?: boolean; "disable-cooling"?: boolean | null; "request-retry"?: number | null;
   "request-scoped-errors"?: CpaRequestScopedErrorRule[];
   "connection-pool"?: CpaConnectionPool;
+  "account-id"?: string;
   /** Injected on the group by GET JSON when it has no keys. */
   readonly auth_index?: string;
 }
@@ -130,6 +137,8 @@ export interface CpaClaudeHeaderDefaults {                                      
   timeout?: string; timezone?: string; "stabilize-device-profile"?: boolean;
   "anthropic-beta-strip"?: string[]; "anthropic-beta-append"?: string[];
   "inject-diagnostics"?: boolean; "client-request-id"?: string; "native-entrypoints"?: string[];
+  /** Native client floor within the user-agent's major/minor line. */
+  "min-native-version"?: string;
 }
 
 export interface CpaPluginStoreAuth {                                                                                  // pluginstore AuthConfig
@@ -200,7 +209,11 @@ export interface CpaConfig {
     "session-affinity-rebind-on-models"?: string[];
     "force-model-prefix"?: boolean;
     retry?: { "request-retry"?: number; "max-retry-credentials"?: number; "max-retry-interval"?: number };
-    cooldown?: { "disable-cooling"?: boolean; "save-cooldown-status"?: boolean; "transient-error-cooldown-seconds"?: number };
+    cooldown?: {
+      "disable-cooling"?: boolean; "save-cooldown-status"?: boolean; "transient-error-cooldown-seconds"?: number;
+      /** HTTP status returned when every credential is cooling down; 0 = 429, values outside 400-599 fall back to 429. */
+      "status-code"?: number;
+    };
   };
 
   requests?: {
@@ -218,6 +231,8 @@ export interface CpaConfig {
     codex?: {
       "optimize-multi-agent-v2"?: boolean; "enable-apply-patch"?: boolean;
       "web-search-result-cache"?: { enabled?: boolean; ttl?: string | number; limit?: number } | null;
+      /** Extra User-Agent values treated as Codex clients; an empty list is dropped on save. */
+      "extra-user-agents"?: string[];
     };
     claude?: { "show-codex-commentary"?: boolean };
   };
@@ -236,6 +251,8 @@ export interface CpaConfig {
       "header-defaults"?: CpaClaudeHeaderDefaults;
       /** Server-side model fallback; opt-in (off by default) since CPA v8.0.66. */
       "server-side-fallback"?: boolean;
+      /** Gzip request bodies sent to https://api.anthropic.com. */
+      "upstream-request-compression"?: boolean;
       cloak?: CpaClaudeCloakDefaults;
     };
     xai?: { "inject-x-search"?: boolean };                                                // XAIConfig
@@ -296,6 +313,8 @@ export interface CpaConfig {
   multimedia?: {
     "disable-image-generation"?: boolean | "chat" | "passthrough";
     "gpt-image-2-base-model"?: string; "video-result-auth-cache-ttl"?: string;
+    /** Experimental: Codex OAuth video input through `/v1/files`. */
+    "codex-video"?: boolean;
   };
 
   observability?: {

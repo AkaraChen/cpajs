@@ -108,23 +108,25 @@ describe('config', () => {
     const { client, calls } = mockClient((req) => (req.url.pathname.endsWith('.yaml') && req.method === 'GET' ? new Response('a: 1\n') : Response.json(ok)));
     await client.config.replace({ 'config-version': 8 });
     expect((await client.config.getYaml()).data).toBe('a: 1\n');
+    expect((await client.config.getYaml({ raw: true })).data).toBe('a: 1\n');
     await client.config.replaceYaml('config-version: 8\n');
     await client.config.getPath('server/port');
     await client.config.set(['plugins', 'configs', 'my plugin'], { enabled: true });
     await client.config.patchPath('routing', { retry: { 'request-retry': 1 } });
     await client.config.delete('routing/strategy');
-    expect(calls.map((c) => `${c.method} ${c.url.pathname}`)).toEqual([
+    expect(calls.map((c) => `${c.method} ${c.url.pathname}${c.url.search}`)).toEqual([
       'PUT /v8/management/config',
       'GET /v8/management/config.yaml',
+      'GET /v8/management/config.yaml?raw=true',
       'PUT /v8/management/config.yaml',
       'GET /v8/management/config/server/port',
       'PUT /v8/management/config/plugins/configs/my%20plugin',
       'PATCH /v8/management/config/routing',
       'DELETE /v8/management/config/routing/strategy',
     ]);
-    expect(calls[2]!.contentType).toBe('application/yaml');
-    expect(calls[2]!.body).toBe('config-version: 8\n');
-    expect(calls[6]!.body).toBe('');
+    expect(calls[3]!.contentType).toBe('application/yaml');
+    expect(calls[3]!.body).toBe('config-version: 8\n');
+    expect(calls[7]!.body).toBe('');
   });
 
   it('refuses an empty path for node operations', async () => {
@@ -281,6 +283,8 @@ describe('ops resources', () => {
     await client.plugins.install('deepseek-search', { source: 'official' });
     await client.plugins.quota('p', 'abc');
     await client.plugins.resetQuota('p', 'abc');
+    await client.plugins.invokeRoute('my plugin', 'jobs/run', { method: 'POST', generation: 3, sha256: 'a'.repeat(64), json: { x: 1 } });
+    await client.plugins.invokeRoute('p', ['a b', 'c'], { method: 'GET', generation: 1n, query: { q: '1' } });
     expect(file.filename).toBe('error-1.log');
     expect(await file.blob.text()).toBe('log text');
     expect(calls.map((c) => `${c.method} ${c.url.pathname}${c.url.search}`)).toEqual([
@@ -305,8 +309,16 @@ describe('ops resources', () => {
       'POST /v8/management/plugins/store/deepseek-search/install?source=official',
       'GET /v8/management/plugins/p/quota?auth_index=abc',
       'DELETE /v8/management/plugins/p/quota?auth_index=abc',
+      'POST /v8/management/plugin-routes/my%20plugin/jobs/run',
+      'GET /v8/management/plugin-routes/p/a%20b/c?q=1',
     ]);
     expect(JSON.parse(calls[7]!.body)).toEqual({ auth_index: 'abc' });
+    const [route, routeGet] = calls.slice(-2);
+    expect(route!.headers.get('x-cpa-plugin-generation')).toBe('3');
+    expect(route!.headers.get('x-cpa-plugin-sha256')).toBe('a'.repeat(64));
+    expect(JSON.parse(route!.body)).toEqual({ x: 1 });
+    expect(routeGet!.headers.get('x-cpa-plugin-generation')).toBe('1');
+    expect(routeGet!.headers.has('x-cpa-plugin-sha256')).toBe(false);
   });
 
   it('refreshModelDefinitions returns the per-catalog result and rejects with the failure body on 502', async () => {
@@ -343,11 +355,11 @@ describe('ops resources', () => {
   });
 
   it('reads server info from headers, including on 404', async () => {
-    const headers = { 'X-CPA-VERSION': '8.1.23', 'X-CPA-COMMIT': '60c4f9a', 'X-CPA-BUILD-DATE': 'unknown', 'X-CPA-SUPPORT-PLUGIN': '1' };
+    const headers = { 'X-CPA-VERSION': '8.1.39', 'X-CPA-COMMIT': '3fd0027', 'X-CPA-BUILD-DATE': 'unknown', 'X-CPA-SUPPORT-PLUGIN': '1' };
     const found = mockClient(() => Response.json(8, { headers }));
-    await expect(found.client.server.info()).resolves.toEqual({ version: '8.1.23', commit: '60c4f9a', buildDate: 'unknown', supportPlugin: true });
+    await expect(found.client.server.info()).resolves.toEqual({ version: '8.1.39', commit: '3fd0027', buildDate: 'unknown', supportPlugin: true });
     const missing = mockClient(() => Response.json({ error: 'not_found' }, { status: 404, headers }));
-    await expect(missing.client.server.info()).resolves.toMatchObject({ version: '8.1.23' });
+    await expect(missing.client.server.info()).resolves.toMatchObject({ version: '8.1.39' });
     const disabled = mockClient(() => new Response('', { status: 404 }));
     await expect(disabled.client.server.info()).rejects.toThrow(/X-CPA-VERSION/);
     const unauthorized = mockClient(() => Response.json({ error: 'invalid management key' }, { status: 401, headers }));
@@ -356,9 +368,9 @@ describe('ops resources', () => {
 
   it('reads the server id from X-CPA-SERVER-ID and from /server/server-id', async () => {
     const id = '0b7c3c7e-2f6e-4f21-9d55-5f0c2d0c8a11';
-    const headers = { 'X-CPA-VERSION': '8.1.23', 'X-CPA-COMMIT': '60c4f9a', 'X-CPA-BUILD-DATE': 'unknown', 'X-CPA-SERVER-ID': id };
+    const headers = { 'X-CPA-VERSION': '8.1.39', 'X-CPA-COMMIT': '3fd0027', 'X-CPA-BUILD-DATE': 'unknown', 'X-CPA-SERVER-ID': id };
     const withId = mockClient(() => Response.json(8, { headers }));
-    await expect(withId.client.server.info()).resolves.toMatchObject({ version: '8.1.23', serverId: id });
+    await expect(withId.client.server.info()).resolves.toMatchObject({ version: '8.1.39', serverId: id });
     // Older servers (< v8.1.0) send no X-CPA-SERVER-ID: the field is absent, not empty.
     const older = mockClient(() => Response.json(8, { headers: { 'X-CPA-VERSION': '8.0.77' } }));
     expect(await older.client.server.info()).not.toHaveProperty('serverId');
@@ -369,10 +381,10 @@ describe('ops resources', () => {
 
   it('health hits the root without a key; latestVersion unwraps the tag', async () => {
     const { client, calls } = mockClient((req) =>
-      req.url.pathname.endsWith('/healthz') ? Response.json({ status: 'ok' }) : Response.json({ 'latest-version': 'v8.1.23' }),
+      req.url.pathname.endsWith('/healthz') ? Response.json({ status: 'ok' }) : Response.json({ 'latest-version': 'v8.1.39' }),
     { baseUrl: 'http://cpa.test/prefix' });
     await expect(client.server.health()).resolves.toEqual({ status: 'ok' });
-    await expect(client.server.latestVersion()).resolves.toBe('v8.1.23');
+    await expect(client.server.latestVersion()).resolves.toBe('v8.1.39');
     expect(calls[0]!.url.pathname).toBe('/prefix/healthz');
     expect(calls[0]!.headers.get('authorization')).toBeNull();
     expect(calls[1]!.url.pathname).toBe('/prefix/v8/management/server/latest-version');

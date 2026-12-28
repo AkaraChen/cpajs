@@ -4,6 +4,51 @@ All notable changes to `@cpajs/cpa`. The bundled CLIProxyAPI version is listed p
 (`@cpajs/<target>`) always share the main package version. Upgrading from an alpha? See
 [docs/migration.md](docs/migration.md).
 
+## Unreleased
+
+Bundled CLIProxyAPI: v8.1.39 (was v8.1.23). Control panel: v1.29.9 (was v1.29.6). Go toolchain unchanged (1.26.10).
+Both the full and the lite build ship v8.1.39.
+
+### Added
+
+- `plugins.invokeRoute(id, subpath, { generation, sha256?, method, ... })`: calls a plugin-scoped management route
+  (`/plugin-routes/:id/*subpath`), sending `X-CPA-Plugin-Generation` / `X-CPA-Plugin-SHA256` so the call only
+  reaches that plugin instance. `PluginRouteErrorCode` lists CPA's own error codes.
+- `config.getYaml({ raw: true })`: `GET /config.yaml?raw=true`, the config file's bytes without the v8 projection.
+- Types for upstream additions: config keys `routing.cooldown.status-code`, `client.codex.extra-user-agents`,
+  `upstream.claude.upstream-request-compression`, `upstream.claude.header-defaults.min-native-version`,
+  `multimedia.codex-video`, `account-id` on every `api-keys` group and key (including `openai-compatibility`), and
+  `http-to-websockets` on Codex keys; `fused`, `artifact_sha256`, `runtime_generation` and `management_routes` on
+  `PluginListEntry`; `http_to_websockets` on `AuthFileEntry` and `PatchCredentialFieldsRequest` (with `auth_kind`);
+  `account_id`, `upstream_endpoint`, `upstream_origin`, `upstream_transport` and `fail.credential_scope` /
+  `fail.state_only` / `fail.retry_after_ns` on `UsageQueueRecord`.
+- Upstream model catalogs add `claude-opus-5-6` and `claude-sonnet-5-6` (Claude), `copilot/claude-opus-5.6`,
+  `copilot/claude-sonnet-5.6` and `copilot/gemini-helium`, and seven Devin models. No model was removed.
+
+### Fixed
+
+- `startServer({ args })` now rejects the one-shot flags `-check-config` (new in CPA v8.1.39), `-copilot-login` and
+  `-google-ultra-login` with `invalid-options`, instead of starting a process that exits at once.
+
+### Upstream behaviour to know about
+
+- `usage.apiKeys()` (`GET /observability/usage/api-keys`) only counts API keys from the config; credentials stored as
+  auth files, including API-key ones, are no longer included.
+- `credentials.list()` no longer returns `account` for `account_type: 'api_key'` entries, so the key is not exposed.
+- `credentials.refresh()` on an API-key credential loaded from an auth file now fails with a 500 `CpaHttpError`
+  (`errorCode === 'auth does not support token refresh'`) instead of returning the unchanged credential.
+- `usage.popQueue()` can return records with `fail.state_only: true`. They only update credential health (for example
+  after a cancelled upstream stream) and should not be counted as requests; they are queued even when usage
+  statistics are off.
+- v8 Antigravity logins use Unified OAuth (new client and scopes). Existing credentials keep refreshing with the
+  client recorded in their metadata. v8 Claude, Devin and Antigravity logins now report `auth_id`, `saved`, `adopted`,
+  ... in `oauth.status()`, like Codex logins.
+- `oauth.providers.codex.header-defaults.user-agent` now also overrides the built-in User-Agent while Codex cloaking
+  is on.
+- Gemini API keys (`api-keys.gemini`) still publish only the `gemini` catalog section, which does not include
+  `gemini-4-carbon`. To expose it, list it under that key group's `models`, or point `models.catalog` at a custom
+  catalog.
+
 ## 0.1.1
 
 Bundled CLIProxyAPI: v8.1.23 (was v8.1.8). Control panel: v1.29.6 (was v1.29.2). Go toolchain unchanged (1.26.10).

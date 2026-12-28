@@ -8,7 +8,16 @@ import type {
   PluginStoreQuery,
   QuotaFetchResponse,
 } from '../types/plugins.ts';
-import type { RequestOptions, Transport } from '../transport.ts';
+import type { RawRequest, RequestOptions, Transport, TransportResponse } from '../transport.ts';
+import { encodePath } from '../transport.ts';
+
+/** Options for {@link PluginsResource.invokeRoute}. */
+export interface PluginRouteRequest extends Omit<RawRequest, 'path' | 'root' | 'anonymous'> {
+  /** Expected `runtime_generation` of the plugin (from {@link PluginsResource.list}); sent as `X-CPA-Plugin-Generation`. */
+  generation: number | bigint;
+  /** Expected `artifact_sha256`; sent as `X-CPA-Plugin-SHA256` when given. */
+  sha256?: string;
+}
 
 /** `/v8/management/plugins*`. */
 export class PluginsResource {
@@ -78,5 +87,20 @@ export class PluginsResource {
         query: { auth_index: authIndex },
       })
     ).data;
+  }
+
+  /**
+   * Calls a plugin-scoped management route (`/plugin-routes/<id>/<subpath>`, CPA >= v8.1.39).
+   * The request only reaches the plugin if it still runs at `generation` (and `sha256`, when
+   * given); otherwise CPA answers with a `CpaHttpError` whose `errorCode` is a {@link PluginRouteErrorCode}.
+   * The response is returned whole because the plugin decides its shape.
+   */
+  invokeRoute<T = unknown>(id: string, subpath: string | readonly string[], request: PluginRouteRequest): Promise<TransportResponse<T>> {
+    const { generation, sha256, headers: extra, ...rest } = request;
+    const headers = new Headers(extra);
+    headers.set('X-CPA-Plugin-Generation', String(generation));
+    if (sha256 !== undefined) headers.set('X-CPA-Plugin-SHA256', sha256);
+    const encoded = encodePath(subpath, 'plugin route path');
+    return this.#t.request<T>({ ...rest, headers, path: `/plugin-routes/${encodeURIComponent(id)}/${encoded}` });
   }
 }

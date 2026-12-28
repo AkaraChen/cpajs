@@ -11,6 +11,7 @@ The `@cpajs/cpa` version and the bundled CLIProxyAPI version are tracked separat
 | 0.1.0-rc.9 | v8.0.77 | `a5e8f69e56309e1ef6d6872e667da81fdfbce2ce` | 1.26.10 | `/v8/management` | v1.28.1 |
 | 0.1.0 | v8.1.8 | `dbe641f286a489ecb39e3c041c554371e6add864` | 1.26.10 | `/v8/management` | v1.29.2 |
 | 0.1.1 | v8.1.23 | `60c4f9a7395c20c140d244740a766158137efbae` | 1.26.10 | `/v8/management` | v1.29.6 |
+| unreleased | v8.1.39 | `3fd0027da3ff6dd85e2f8d9e5d07a7c0e0908789` | 1.26.10 | `/v8/management` | v1.29.9 |
 
 The pinned release lives in [`src/server/cpa-version.ts`](../src/server/cpa-version.ts) and is exported at
 runtime as `CPA_RELEASE`. The client also works with other v8.x servers when the routes it calls exist there.
@@ -176,11 +177,11 @@ These are the targets with native CI runners, where the release workflow builds,
 the lite build next to the full one. The emulated and cross-compiled targets have no lite package; there
 `resolveBinary({ variant: 'lite' })` fails with `unsupported-platform`.
 
-Measured on linux-x64 (CLIProxyAPI v8.1.23, Go 1.26.10):
+Measured on linux-x64 (CLIProxyAPI v8.1.39, Go 1.26.10):
 
 | Target | Full | Lite | gzip -9 full | gzip -9 lite |
 | --- | --- | --- | --- | --- |
-| `linux-x64-musl` (portable) | 86,302,882 | 58,728,610 (−32.0%) | 28,940,822 | 21,714,231 (−25.0%) |
+| `linux-x64-musl` (portable) | 90,022,050 | 62,455,970 (−30.6%) | 30,186,355 | 22,957,645 (−23.9%) |
 
 ## Reproducibility
 
