@@ -9,7 +9,10 @@ export class UsageResource {
     this.#t = transport;
   }
 
-  /** Request counters per config API key. Map keys are `"<base-url>|<api-key>"` with the raw key. */
+  /**
+   * Request counters per config API key. Map keys are `"<base-url>|<api-key>"` with the raw key.
+   * Credentials stored as auth files (including API-key ones) are not counted since CPA v8.1.39.
+   */
   async apiKeys(options: RequestOptions = {}): Promise<ApiKeyUsageResponse> {
     return (await this.#t.request<ApiKeyUsageResponse>({ ...options, method: 'GET', path: '/observability/usage/api-keys' })).data;
   }

@@ -1,5 +1,5 @@
 // Types for /v8/management/oauth.
-// Derived from CLIProxyAPI v8.1.23; see docs/api-coverage.md.
+// Derived from CLIProxyAPI v8.1.39; see docs/api-coverage.md.
 
 import type { OkStatus, StatusErrorBody } from './common.ts';
 import type { RecoveryStage, RenewalState } from './credentials.ts';
@@ -57,8 +57,8 @@ export interface SIWCBindResponse { status: 'ok'; url: string; state: string; fl
 // ---------- GET /oauth/status ----------
 export interface OAuthStatusQuery { state?: string }
 /**
- * Outcome of a finished login (auth_files_provider_oauth.go:1458-1512). Only set when the session
- * tracked a credential: targeted re-logins and every Codex login.
+ * Outcome of a finished login (auth_files_provider_oauth.go). Only set when the session
+ * tracked a credential: targeted re-logins and every v8 Codex, Claude, Devin and Antigravity login.
  */
 export interface OAuthCompletedOutcome {
   auth_id?: string;
@@ -94,6 +94,6 @@ export interface OAuthCallbackRequest {
   code?: string;
   state?: string;
   error?: string;
-  client_id?: string; // required for SIWC bind callbacks
+  client_id?: string; // SIWC bind callbacks: required unless the credential already stores siwc.client_id; must match it
 }
 export type OAuthCallbackResponse = OkStatus | StatusErrorBody;

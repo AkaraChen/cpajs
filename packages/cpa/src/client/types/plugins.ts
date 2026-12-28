@@ -1,5 +1,5 @@
 // Types for /v8/management/plugins.
-// Derived from CLIProxyAPI v8.1.23; see docs/api-coverage.md.
+// Derived from CLIProxyAPI v8.1.39; see docs/api-coverage.md.
 
 // ---------- plugins ----------
 export type PluginConfigFieldType = "string" | "number" | "integer" | "boolean" | "enum" | "array" | "object";
@@ -39,7 +39,16 @@ export interface PluginListEntry {
   config_fields: PluginConfigFieldInfo[];
   menus: PluginMenuInfo[];
   metadata: PluginMetadataInfo | null;
+  /** The plugin was fused (disabled by the host after a fault) (v8 listing only). */
+  fused?: boolean;
+  /** SHA-256 of the loaded plugin artifact (v8 listing only). */
+  artifact_sha256?: string;
+  /** Generation of the running plugin instance; send it as `generation` to {@link PluginsResource.invokeRoute} (v8 listing only, set when > 0). */
+  runtime_generation?: number;
+  /** Plugin-scoped management routes, served under `/v8/management/plugin-routes/<id>/` (v8 listing only). */
+  management_routes?: PluginManagementRoute[];
 }
+export interface PluginManagementRoute { method: string; path: string }
 export interface PluginOAuthProviderEntry { identifier: string; name: string; logo: string }
 export interface PluginListResponse { plugins_enabled: boolean; plugins_dir: string; plugins: PluginListEntry[] }
 
@@ -147,3 +156,17 @@ export interface QuotaFetchResponse {
   groups?: QuotaGroup[];
 }
 export interface PluginQuotaResetResponse { status: "ok"; auth_index: string; message?: string }
+
+// ---------- plugin-routes/:id/*subpath ----------
+/** `error` codes of `/plugin-routes/:id/*subpath` failures that CPA itself returns. */
+export type PluginRouteErrorCode =
+  | "missing_plugin_generation"
+  | "invalid_plugin_generation"
+  | "invalid_plugin_sha256"
+  | "invalid_plugin_id"
+  | "invalid_plugin_route_path"
+  | "plugin_route_not_found"
+  | "plugin_route_owner_mismatch"
+  | "plugin_fused"
+  | "plugin_generation_mismatch"
+  | "plugin_artifact_mismatch";

@@ -180,6 +180,38 @@ describe.skipIf(!binary)('client contract against real CPA', () => {
       expect((await client.config.getYaml()).data).toContain('# kept by cpajs e2e');
     });
 
+    it('reads the raw file bytes with raw: true', async () => {
+      const projected = await client.config.getYaml();
+      const raw = await client.config.getYaml({ raw: true });
+      expect(raw.etag).toBe(projected.etag);
+      // The ETag is the SHA-256 of the file on disk, so raw bytes hash to it.
+      expect(raw.etag).toContain(sha256(Buffer.from(raw.data)));
+      expect(raw.data).toContain('# kept by cpajs e2e');
+    });
+
+    it('accepts the config keys added in v8.1.39', async () => {
+      await client.config.set('routing/cooldown/status-code', 529);
+      await client.config.set('client/codex/extra-user-agents', ['cpajs-e2e/1.0']);
+      await client.config.set('upstream/claude/upstream-request-compression', true);
+      await client.config.set('upstream/claude/header-defaults/min-native-version', '2.1.0');
+      await client.config.set('multimedia/codex-video', true);
+      const { data } = await client.config.get();
+      expect(data.routing?.cooldown?.['status-code']).toBe(529);
+      expect(data.client?.codex?.['extra-user-agents']).toEqual(['cpajs-e2e/1.0']);
+      expect(data.upstream?.claude?.['upstream-request-compression']).toBe(true);
+      expect(data.upstream?.claude?.['header-defaults']?.['min-native-version']).toBe('2.1.0');
+      expect(data.multimedia?.['codex-video']).toBe(true);
+      const groups = data['api-keys']?.['openai-compatibility'] ?? [];
+      await client.config.set('api-keys/openai-compatibility', groups.map((g) => ({ ...g, 'account-id': 'acct-e2e' })));
+      const after = await client.config.getPath<{ 'account-id'?: string }[]>('api-keys/openai-compatibility');
+      expect(after.data[0]?.['account-id']).toBe('acct-e2e');
+      await client.config.delete('routing/cooldown/status-code');
+      await client.config.delete('client/codex/extra-user-agents');
+      await client.config.delete('upstream/claude/upstream-request-compression');
+      await client.config.delete('upstream/claude/header-defaults/min-native-version');
+      await client.config.delete('multimedia/codex-video');
+    });
+
     it('hot-reloads a new model API key', async () => {
       const ok = async (key: string) =>
         (await fetch(`${server.baseUrl}/models`, { headers: { Authorization: `Bearer ${key}` } })).status === 200;
@@ -301,17 +333,15 @@ describe.skipIf(!binary)('client contract against real CPA', () => {
       expect(error.errorCode).toBe('file not found');
     });
 
-    it('refreshes an API-key credential and reports a missing file', async () => {
-      // A refresh token would call the real provider. An API key has nothing to rotate,
-      // so the executor returns the credential unchanged and 200 proves the response shape.
+    it('refuses to refresh an API-key credential and reports a missing file', async () => {
+      // A refresh token would call the real provider, so only the error paths are covered.
       await expect(
         client.credentials.upload({ name: 'e2e-refresh.json', content: { type: 'claude', email: 'refresh@example.com', api_key: 'sk-refresh' } }),
       ).resolves.toEqual({ status: 'ok' });
-      const refreshed = await client.credentials.refresh({ name: 'e2e-refresh.json' });
-      expect(refreshed).toMatchObject({ ok: true, auth: { id: 'e2e-refresh.json', provider: 'claude', status: 'active' } });
-      // Since v8.0.50 the v8 route returns the redacted list entry, not the raw auth record.
-      expect(refreshed.auth).toMatchObject({ requires_sign_in: false, adopted: expect.any(Boolean), recovery_stage: expect.any(String) });
-      expect(refreshed.auth).not.toHaveProperty('metadata');
+      // Since v8.1.39 an API-key credential loaded from a file has nothing to refresh (authDisallowsRefresh).
+      const refused = (await client.credentials.refresh({ name: 'e2e-refresh.json' }).catch((e: unknown) => e)) as CpaHttpError;
+      expect(refused.status).toBe(500);
+      expect(refused.errorCode).toBe('auth does not support token refresh');
 
       const missing = (await client.credentials.refresh({ name: 'nope.json' }).catch((e: unknown) => e)) as CpaHttpError;
       expect(missing.status).toBe(404);
@@ -483,6 +513,29 @@ describe.skipIf(!binary)('client contract against real CPA', () => {
       const error = (await client.plugins.delete('not-installed').catch((e: unknown) => e)) as CpaHttpError;
       expect(error.status).toBe(404);
       expect(error.errorCode).toBe('plugin_not_found');
+    });
+
+    it('reports plugin-scoped route error paths', async () => {
+      const missing = (await client
+        .request({ method: 'GET', path: '/plugin-routes/fake-plugin/status' })
+        .catch((e: unknown) => e)) as CpaHttpError;
+      expect(missing.status).toBe(400);
+      expect(missing.errorCode).toBe('missing_plugin_generation');
+      const invalid = (await client.plugins
+        .invokeRoute('fake-plugin', 'status', { method: 'GET', generation: 0 })
+        .catch((e: unknown) => e)) as CpaHttpError;
+      expect(invalid.status).toBe(400);
+      expect(invalid.errorCode).toBe('invalid_plugin_generation');
+      const badSha = (await client.plugins
+        .invokeRoute('fake-plugin', 'status', { method: 'GET', generation: 1, sha256: 'nope' })
+        .catch((e: unknown) => e)) as CpaHttpError;
+      expect(badSha.status).toBe(400);
+      expect(badSha.errorCode).toBe('invalid_plugin_sha256');
+      const notFound = (await client.plugins
+        .invokeRoute('fake-plugin', 'status', { method: 'POST', generation: 1, json: {} })
+        .catch((e: unknown) => e)) as CpaHttpError;
+      expect(notFound.status).toBe(404);
+      expect(notFound.errorCode).toBe('plugin_route_not_found');
     });
 
     it('reports plugin quota and reset error paths', async () => {

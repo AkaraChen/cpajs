@@ -1,10 +1,10 @@
 /** The CLIProxyAPI release this package version is built and verified against. */
 export const CPA_RELEASE = {
-  version: '8.1.23',
-  tag: 'v8.1.23',
-  commit: '60c4f9a7395c20c140d244740a766158137efbae',
+  version: '8.1.39',
+  tag: 'v8.1.39',
+  commit: '3fd0027da3ff6dd85e2f8d9e5d07a7c0e0908789',
   /** Commit timestamp, used as the reproducible build date. */
-  commitDate: '2026-12-12T04:41:15Z',
+  commitDate: '2026-12-27T12:04:11Z',
   repository: 'https://github.com/router-for-me/CLIProxyAPI',
   /** Go toolchain required by the pinned go.mod. */
   goVersion: '1.26.10',
@@ -17,8 +17,8 @@ export const CPA_RELEASE = {
  * MANAGEMENT_STATIC_PATH instead of downloading the latest from GitHub.
  */
 export const CPA_PANEL = {
-  version: 'v1.29.6',
+  version: 'v1.29.9',
   repository: 'https://github.com/router-for-me/Cli-Proxy-API-Management-Center',
-  url: 'https://github.com/router-for-me/Cli-Proxy-API-Management-Center/releases/download/v1.29.6/management.html',
-  sha256: 'd3fdd62f5d33c3fd78fd0d40d14661671789381e67be424bb6280f6b1cc9521f',
+  url: 'https://github.com/router-for-me/Cli-Proxy-API-Management-Center/releases/download/v1.29.9/management.html',
+  sha256: '63930daf9177d0796772922d5192db6db75cada7b6415b529a4a21c0fb5e675a',
 } as const;

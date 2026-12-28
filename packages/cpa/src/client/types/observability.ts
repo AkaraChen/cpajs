@@ -1,5 +1,5 @@
 // Types for /v8/management/observability.
-// Derived from CLIProxyAPI v8.1.23; see docs/api-coverage.md.
+// Derived from CLIProxyAPI v8.1.39; see docs/api-coverage.md.
 
 import type { RecentRequestBucket } from './common.ts';
 
@@ -24,7 +24,7 @@ export interface RequestErrorLogsResponse { files: RequestErrorLogFile[] }
 
 // ---------- observability/usage/api-keys ----------
 export interface ApiKeyUsageEntry { success: number; failed: number; recent_requests: RecentRequestBucket[] /* 20 x 10min */ }
-/** provider -> "<base_url>|<api_key>" -> entry */
+/** provider -> "<base_url>|<api_key>" -> entry. Only config API keys; credentials stored as auth files are not counted (CPA >= v8.1.39). */
 export type ApiKeyUsageResponse = Record<string, Record<string, ApiKeyUsageEntry>>;
 
 // ---------- observability/usage/queue (DESTRUCTIVE pop) ----------
@@ -80,7 +80,13 @@ export interface UsageQueueRecord {
   failed: boolean;
   generate: boolean;
   stream: boolean;
-  fail: { status_code: number; body: string; code?: UsageFailCode | (string & {}) }; // status_code 200 when not failed
+  fail: {
+    status_code: number; body: string; code?: UsageFailCode | (string & {}); // status_code 200 when not failed
+    credential_scope?: boolean;
+    /** Only updates credential health (e.g. a cancelled upstream stream); do not count it as a request. Queued even with usage statistics off. */
+    state_only?: boolean;
+    retry_after_ns?: number;
+  };
   response_headers?: Record<string, string[]>;
   accounting_version: number;
   token_breakdown: UsageTokenBreakdown;
@@ -98,7 +104,12 @@ export interface UsageQueueRecord {
   home_selection?: UsageHomeSelection; // Home mode only
   selection_id?: string;               // Home mode only
   auth_id?: string;
+  /** The credential's configured `account-id`. */
+  account_id?: string;
   base_url?: string;
+  upstream_endpoint?: string;
+  upstream_origin?: string;
+  upstream_transport?: string;
   trace_id?: string;
   session_id?: string;
   parent_session_id?: string;

@@ -479,7 +479,7 @@ describe('CLI arguments', () => {
   });
 
   it('rejects one-shot commands and flags that have typed options', () => {
-    for (const arg of ['-codex-login', '--tui', '-vertex-import=/k.json', '-discover']) {
+    for (const arg of ['-codex-login', '--tui', '-vertex-import=/k.json', '-discover', '-check-config', '-copilot-login', '--google-ultra-login']) {
       expect(() => buildArgs({ args: [arg] })).toThrow(/one-shot command/);
     }
     expect(() => buildArgs({ args: ['-local-model'] })).toThrow(/localModel option/);
